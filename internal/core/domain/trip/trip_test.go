@@ -8,8 +8,8 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/google/uuid"
 
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs"
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs/errstest"
+	"github.com/MishkaGql/template/internal/core/errs"
+	"github.com/MishkaGql/template/internal/core/errs/errstest"
 )
 
 var (

@@ -3,7 +3,7 @@ package trip
 import (
 	"math"
 
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs"
+	"github.com/MishkaGql/template/internal/core/errs"
 )
 
 type Coordinates struct {

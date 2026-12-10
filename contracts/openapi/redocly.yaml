@@ -1,0 +1,8 @@
+extends:
+ - spec
+
+apis:
+ tripApi:
+   root: ./trip.openapi.yaml
+ pushApi:
+   root: ./push.openapi.yaml

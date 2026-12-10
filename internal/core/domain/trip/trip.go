@@ -5,11 +5,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs"
+	"github.com/MishkaGql/template/internal/core/errs"
 )
 
 const (
 	CodeDriverBusy           errs.Code = "driver_busy"
+	CodeUserBusy             errs.Code = "user_busy"
 	CodeTripNotFound         errs.Code = "trip_not_found"
 	CodeTripAlreadyCompleted errs.Code = "trip_completed"
 	CodeIdempotencyConflict  errs.Code = "idempotency_conflict"
@@ -84,7 +85,7 @@ func New(
 
 func (t *Trip) Complete() error {
 	if t.Status == StatusCompleted {
-		return errs.New(CodeTripAlreadyCompleted, "Operation is not allowed for a completed trips", nil)
+		return errs.New(CodeTripAlreadyCompleted, "Operation is not allowed for a completed trip", nil)
 	}
 
 	t.Status = StatusCompleted

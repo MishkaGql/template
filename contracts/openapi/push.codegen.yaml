@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/v2.8.0/configuration-schema.json
+
+package: pushapi
+output: gen/pushapi/client.gen.go
+
+output-options:
+  name-normalizer: ToCamelCaseWithInitialisms
+
+generate:
+  chi-server: true
+  models: true
+  client: true

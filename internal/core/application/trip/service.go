@@ -3,12 +3,21 @@ package trip
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/MishkaGql/template/internal/core/domain/trip"
-	"github.com/MishkaGql/template/internal/core/sharedkernel/tracelog"
+	"github.com/MishkaGql/template/internal/core/tracelog"
 )
+
+type UseCases interface {
+	Create(ctx context.Context, input Input) (*trip.Trip, error)
+	Get(ctx context.Context, id uuid.UUID) (*trip.Trip, error)
+	Finish(ctx context.Context, id uuid.UUID) (*trip.Trip, error)
+	CreateTripPosition(ctx context.Context, id uuid.UUID, input PositionInput) (*trip.Position, error)
+	ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error)
+}
 
 type BusinessMetrics interface {
 	TripCreated(ctx context.Context)
@@ -17,10 +26,11 @@ type BusinessMetrics interface {
 }
 
 type Service struct {
-	repo    Repository
-	tx      TxManager
-	logger  *slog.Logger
-	metrics BusinessMetrics
+	completions CompletionPublisher
+	repo        Repository
+	tx          TxManager
+	logger      *slog.Logger
+	metrics     BusinessMetrics
 }
 
 func NewService(repo Repository, tx TxManager, logger *slog.Logger, metrics BusinessMetrics) *Service {
@@ -32,13 +42,35 @@ func NewService(repo Repository, tx TxManager, logger *slog.Logger, metrics Busi
 	}
 }
 
+func (s Service) WithCompletionPublisher(publisher CompletionPublisher) *Service {
+	s.completions = publisher
+	return &s
+}
+
+type Coordinates struct {
+	Latitude  float64
+	Longitude float64
+}
+
+type Input struct {
+	UserID     uuid.UUID
+	DriverID   uuid.UUID
+	Price      int64
+	StartPoint Coordinates
+	EndPoint   Coordinates
+}
+
 func (s *Service) Create(ctx context.Context, input Input) (*trip.Trip, error) {
+	return s.create(ctx, input, nil)
+}
+
+func (s *Service) create(ctx context.Context, input Input, claim func(context.Context, uuid.UUID) (bool, error)) (*trip.Trip, error) {
 	t, err := trip.New(
 		input.UserID,
 		input.DriverID,
 		input.Price,
-		input.StartPoint,
-		input.EndPoint,
+		trip.Coordinates(input.StartPoint),
+		trip.Coordinates(input.EndPoint),
 	)
 	if err != nil {
 		return nil, err
@@ -46,6 +78,13 @@ func (s *Service) Create(ctx context.Context, input Input) (*trip.Trip, error) {
 
 	var saved *trip.Trip
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		if claim != nil {
+			created, err := claim(ctx, t.ID)
+			if err != nil || !created {
+				return err
+			}
+		}
+
 		saved, err = s.repo.Create(ctx, t)
 		if err != nil {
 			return err
@@ -56,6 +95,9 @@ func (s *Service) Create(ctx context.Context, input Input) (*trip.Trip, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if saved == nil {
+		return nil, nil
 	}
 
 	tracelog.WithTrace(ctx, s.logger).Info("trips created",
@@ -101,8 +143,16 @@ func (s *Service) Finish(ctx context.Context, id uuid.UUID) (*trip.Trip, error) 
 		slog.String("trip_id", saved.ID.String()),
 	)
 	s.metrics.TripCompleted(ctx)
+	if s.completions != nil {
+		s.completions.TripCompleted(ctx, saved)
+	}
 
 	return saved, nil
+}
+
+type PositionInput struct {
+	Coords     Coordinates
+	RecordedAt time.Time
 }
 
 func (s *Service) CreateTripPosition(ctx context.Context, id uuid.UUID, input PositionInput) (*trip.Position, error) {
@@ -114,7 +164,7 @@ func (s *Service) CreateTripPosition(ctx context.Context, id uuid.UUID, input Po
 			return err
 		}
 
-		position, err := t.AddPosition(input.Coords, input.RecordedAt)
+		position, err := t.AddPosition(trip.Coordinates(input.Coords), input.RecordedAt)
 		if err != nil {
 			return err
 		}

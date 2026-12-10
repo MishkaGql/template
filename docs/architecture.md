@@ -8,6 +8,10 @@
 
 ## Presentation
 
+HTTP, gRPC и потребитель команд Kafka находятся в `internal/api`. Общие сценарии поездок объявлены в `internal/core/application/trip`. Контракты хранятся в `contracts`, сгенерированный Go-код — в `gen`.
+
+Серверы и клиенты настраиваются в `internal/config/setup`, инструменты OpenTelemetry регистрируются в `internal/config/metrics`. Контейнер связывает зависимости и закрывает их при остановке.
+
 ### Задачи слоя
 
 1. Принять запрос и провалидировать
@@ -103,6 +107,8 @@
 ---
 
 ## Infrastructure
+
+Репозитории находятся в `internal/core/infra/repository`, их интеграционные тесты — в `internal/core/infra/repository/tests`. Фоновый опрос координат находится в `internal/core/worker`.
 
 ### Задачи слоя
 

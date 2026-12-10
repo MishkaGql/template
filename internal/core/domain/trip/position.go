@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs"
+	"github.com/MishkaGql/template/internal/core/errs"
 )
 
 type Position struct {
@@ -17,7 +17,7 @@ type Position struct {
 
 func (t *Trip) AddPosition(coordinates Coordinates, recordedAt time.Time) (*Position, error) {
 	if t.Status != StatusActive {
-		return nil, errs.New(CodeTripAlreadyCompleted, "Operation is not allowed for a completed trips", nil)
+		return nil, errs.New(CodeTripAlreadyCompleted, "Operation is not allowed for a completed trip", nil)
 	}
 
 	if recordedAt.After(time.Now().Add(time.Minute)) {

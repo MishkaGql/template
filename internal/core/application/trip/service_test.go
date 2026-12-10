@@ -10,8 +10,8 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/MishkaGql/template/internal/core/domain/trip"
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs"
-	"github.com/MishkaGql/template/internal/core/sharedkernel/errs/errstest"
+	"github.com/MishkaGql/template/internal/core/errs"
+	"github.com/MishkaGql/template/internal/core/errs/errstest"
 )
 
 var (
@@ -179,11 +179,11 @@ func validInput() Input {
 		UserID:   testUserID,
 		DriverID: testDriverID,
 		Price:    1450,
-		StartPoint: trip.Coordinates{
+		StartPoint: Coordinates{
 			Latitude:  59.9398,
 			Longitude: 30.3146,
 		},
-		EndPoint: trip.Coordinates{
+		EndPoint: Coordinates{
 			Latitude:  59.9290,
 			Longitude: 30.3626,
 		},
@@ -198,8 +198,8 @@ func activeTrip() *trip.Trip {
 		DriverID:   input.DriverID,
 		Price:      input.Price,
 		Status:     trip.StatusActive,
-		StartPoint: input.StartPoint,
-		EndPoint:   input.EndPoint,
+		StartPoint: trip.Coordinates(input.StartPoint),
+		EndPoint:   trip.Coordinates(input.EndPoint),
 	}
 }
 

@@ -48,9 +48,8 @@ formatters:
     exclusions:
       generated: strict
       paths:
-        - api/
         - migrations/
-        - gen/
+        - '^gen/'
 
 linters:
   default: none
@@ -94,7 +93,6 @@ linters:
   exclusions:
     generated: strict
     paths:
-      - '(^|/)api/'
       - '(^|/)migrations/'
       - '(^|/)gen/'
 
@@ -128,9 +126,10 @@ linters:
         presentation:
           list-mode: lax
           files:
-            - "**/internal/core/presentation/{**/,}*.go"
+            - "**/internal/api/http/{**/,}*.go"
+            - "**/internal/api/grpc/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/infrastructure/
+            - pkg: github.com/MishkaGql/template/internal/core/infra/
               desc: presentation не знает о infrastructure
 
             - pkg: github.com/jackc/pgx
@@ -141,10 +140,10 @@ linters:
           files:
             - "**/internal/core/application/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/infrastructure/
+            - pkg: github.com/MishkaGql/template/internal/core/infra/
               desc: application не знает о infrastructure
 
-            - pkg: github.com/MishkaGql/template/internal/core/presentation/
+            - pkg: github.com/MishkaGql/template/internal/api/
               desc: application не знает о infrastructure
 
             - pkg: net/http
@@ -158,13 +157,13 @@ linters:
           files:
             - "**/internal/core/domain/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/presentation/
+            - pkg: github.com/MishkaGql/template/internal/api/
               desc: domain не знает о presentation
 
             - pkg: github.com/MishkaGql/template/internal/core/application/
               desc: domain не знает о application
 
-            - pkg: github.com/MishkaGql/template/internal/core/infrastructure/
+            - pkg: github.com/MishkaGql/template/internal/core/infra/
               desc: domain не знает о infrastructure
 
 
@@ -180,7 +179,7 @@ linters:
         infrastructure:
           list-mode: lax
           files:
-            - "**/internal/core/infrastructure/{**/,}*.go"
+            - "**/internal/core/infra/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/presentation/
+            - pkg: github.com/MishkaGql/template/internal/api/
               desc: infrastructure не должен знать о presentation
