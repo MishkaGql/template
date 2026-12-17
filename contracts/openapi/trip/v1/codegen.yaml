@@ -7,6 +7,9 @@ generate:
   embedded-spec: true
 
 output-options:
+  user-templates:
+    server-interface.tmpl: contracts/openapi/templates/server-interface.tmpl
+
   skip-enum-validate: true
   name-normalizer: ToCamelCaseWithInitialisms
   type-mapping:
