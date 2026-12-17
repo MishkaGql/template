@@ -1,10 +1,6 @@
 package trip
 
 import (
-	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/MishkaGql/template/internal/core/domain/trip"
 )
 
@@ -26,8 +22,8 @@ func toTripDomain(t TripEntity) *trip.Trip {
 		},
 
 		StartedAt:      t.StartedAt,
-		FinishedAt:     toTime(t.FinishedAt),
-		LastPositionAt: toTime(t.LastPositionAt),
+		FinishedAt:     t.FinishedAt,
+		LastPositionAt: t.LastPositionAt,
 	}
 }
 
@@ -45,8 +41,8 @@ func toTripEntity(t *trip.Trip) TripEntity {
 		EndLongitude:   t.EndPoint.Longitude,
 
 		StartedAt:      t.StartedAt,
-		FinishedAt:     toPgxTime(t.FinishedAt),
-		LastPositionAt: toPgxTime(t.LastPositionAt),
+		FinishedAt:     t.FinishedAt,
+		LastPositionAt: t.LastPositionAt,
 	}
 }
 
@@ -79,25 +75,11 @@ func toStatusHistoryEntity(h *trip.StatusHistory) StatusHistoryEntity {
 	}
 
 	if h.FromStatus != nil {
-		entity.FromStatus = pgtype.Text{String: string(*h.FromStatus), Valid: true}
+		fromStatus := string(*h.FromStatus)
+		entity.FromStatus = &fromStatus
 	}
 
 	return entity
-}
-
-func toTime(ts pgtype.Timestamptz) *time.Time {
-	if !ts.Valid {
-		return nil
-	}
-	t := ts.Time
-	return &t
-}
-
-func toPgxTime(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{Valid: false}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 
 func toPositionDomains(entities []PositionEntity) []trip.Position {

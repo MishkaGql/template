@@ -2,63 +2,33 @@ package db
 
 import (
 	"context"
-	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/MishkaGql/template/internal/core/errs"
 )
 
-type ctxKey struct{}
+type ctxkey struct{}
 
-const rollbackTimeout = 5 * time.Second
-
-type PgxTxManager struct {
-	db *pgxpool.Pool
+type TxManager struct {
+	pool *pgxpool.Pool
 }
 
-func NewPgxTxManager(pool *pgxpool.Pool) *PgxTxManager {
-	return &PgxTxManager{
-		db: pool,
-	}
+func NewTxManager(pool *pgxpool.Pool) *TxManager {
+	return &TxManager{pool: pool}
 }
 
-func (m *PgxTxManager) Do(ctx context.Context, fn func(ctx context.Context) error) (err error) {
-	_, ok := ExtractTx(ctx)
-	if ok {
+func (m *TxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	// если уже есть tx в контексте - не создаём новуб транзакцию
+	if _, ok := GetTx(ctx); ok {
 		return fn(ctx)
 	}
 
-	tx, err := m.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return errs.NewInternal(err)
-	}
-
-	defer func() {
-		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
-		defer cancel()
-
-		rollbackErr := tx.Rollback(rollbackCtx)
-		if rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
-			err = errs.NewInternal(errors.Join(err, rollbackErr))
-		}
-	}()
-
-	txContext := context.WithValue(ctx, ctxKey{}, tx)
-	if err = fn(txContext); err != nil {
-		return err
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return errs.NewInternal(err)
-	}
-
-	return nil
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		return fn(context.WithValue(ctx, ctxkey{}, tx))
+	})
 }
 
-func ExtractTx(ctx context.Context) (pgx.Tx, bool) {
-	tx, ok := ctx.Value(ctxKey{}).(pgx.Tx)
+func GetTx(ctx context.Context) (pgx.Tx, bool) {
+	tx, ok := ctx.Value(ctxkey{}).(pgx.Tx)
 	return tx, ok
 }

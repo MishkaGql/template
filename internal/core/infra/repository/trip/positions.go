@@ -2,6 +2,7 @@ package trip
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,26 +11,36 @@ import (
 	"github.com/MishkaGql/template/internal/core/errs"
 )
 
-func (r *Repository) CreateTripPosition(ctx context.Context, position *trip.Position) (*trip.Position, error) {
+func (r *Repository) CreatePosition(ctx context.Context, position *trip.Position) (*trip.Position, error) {
 	sql := `
-	WITH updated AS (
-        UPDATE trips
-        SET last_position_at = GREATEST(last_position_at, @recorded_at), updated_at = now()
-        WHERE id = @trip_id
-        RETURNING id
-    )
-    INSERT INTO trip_positions (trip_id, latitude, longitude, recorded_at)
-    SELECT id, @latitude, @longitude, @recorded_at FROM updated
-	RETURNING *`
+		INSERT INTO trip_positions (trip_id, latitude, longitude, recorded_at)
+		VALUES (@trip_id, @latitude, @longitude, @recorded_at)
+		RETURNING *
+	`
 	args := pgx.StructArgs(toPositionEntity(position))
 
 	entity, err := r.dao.QueryOne[PositionEntity](ctx, sql, args)
 	if err != nil {
-		return nil, errs.NewInternal(err)
+		return nil, errs.NewInternal(fmt.Errorf("create trip position: %w", err))
 	}
 
 	saved := toPositionDomain(entity)
 	return &saved, nil
+}
+
+func (r *Repository) UpdateLastPositionAt(ctx context.Context, position *trip.Position) error {
+	sql := `
+        UPDATE trips
+        SET last_position_at = @recorded_at, updated_at = now()
+        WHERE id = @trip_id
+          AND (last_position_at IS NULL OR last_position_at < @recorded_at)`
+	args := pgx.StrictNamedArgs{"trip_id": position.TripID, "recorded_at": position.RecordedAt}
+
+	if _, err := r.dao.Exec(ctx, sql, args); err != nil {
+		return errs.NewInternal(fmt.Errorf("update trip last position at: %w", err))
+	}
+
+	return nil
 }
 
 func (r *Repository) ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error) {
@@ -38,11 +49,11 @@ func (r *Repository) ListTripPositions(ctx context.Context, id uuid.UUID) ([]tri
 		WHERE trip_id = @trip_id
 		ORDER BY recorded_at ASC, id ASC
 	`
-	args := pgx.NamedArgs{"trip_id": id}
+	args := pgx.StrictNamedArgs{"trip_id": id}
 
 	entities, err := r.dao.QueryMany[PositionEntity](ctx, sql, args)
 	if err != nil {
-		return nil, errs.NewInternal(err)
+		return nil, errs.NewInternal(fmt.Errorf("list trip positions: %w", err))
 	}
 
 	return toPositionDomains(entities), nil

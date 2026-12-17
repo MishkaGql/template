@@ -4,20 +4,22 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/MishkaGql/template/internal/core/errs"
-	"github.com/MishkaGql/template/internal/core/infra/repository/db"
 )
 
-func (r *Repository) Claim(ctx context.Context, commandID, tripID uuid.UUID) (bool, error) {
-	if _, ok := db.ExtractTx(ctx); !ok {
-		return false, errs.NewInternal(nil)
-	}
+func (r *Repository) InsertProcessedCommand(ctx context.Context, commandID, tripID uuid.UUID) (bool, error) {
+	sql := `
+		INSERT INTO processed_commands (command_id, trip_id)
+		VALUES (@command_id, @trip_id) ON CONFLICT (command_id) DO NOTHING
+	`
+	args := pgx.StrictNamedArgs{"command_id": commandID, "trip_id": tripID}
 
-	tag, err := r.dao.Exec(ctx, `INSERT INTO processed_commands (command_id, trip_id)
-		VALUES ($1, $2) ON CONFLICT (command_id) DO NOTHING`, commandID, tripID)
+	tag, err := r.dao.Exec(ctx, sql, args)
 	if err != nil {
 		return false, errs.NewInternal(err)
 	}
+
 	return tag.RowsAffected() == 1, nil
 }

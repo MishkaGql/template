@@ -16,18 +16,18 @@ type DBTX interface {
 }
 
 type DAO struct {
-	pool    *pgxpool.Pool
-	timeout time.Duration
+	pool         *pgxpool.Pool
+	queryTimeout time.Duration
 }
 
-func NewDAO(pool *pgxpool.Pool, timeout time.Duration) *DAO {
-	return &DAO{pool: pool, timeout: timeout}
+func NewDAO(pool *pgxpool.Pool, queryTimeout time.Duration) *DAO {
+	return &DAO{pool: pool, queryTimeout: queryTimeout}
 }
 
 func (d *DAO) QueryOne[T any](ctx context.Context, sql string, args ...any) (T, error) {
 	var zero T
 
-	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	ctx, cancel := context.WithTimeout(ctx, d.queryTimeout)
 	defer cancel()
 
 	rows, err := d.querier(ctx).Query(ctx, sql, args...)
@@ -39,7 +39,7 @@ func (d *DAO) QueryOne[T any](ctx context.Context, sql string, args ...any) (T, 
 }
 
 func (d *DAO) QueryMany[T any](ctx context.Context, sql string, args ...any) ([]T, error) {
-	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	ctx, cancel := context.WithTimeout(ctx, d.queryTimeout)
 	defer cancel()
 
 	rows, err := d.querier(ctx).Query(ctx, sql, args...)
@@ -51,14 +51,14 @@ func (d *DAO) QueryMany[T any](ctx context.Context, sql string, args ...any) ([]
 }
 
 func (d *DAO) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	ctx, cancel := context.WithTimeout(ctx, d.queryTimeout)
 	defer cancel()
 
 	return d.querier(ctx).Exec(ctx, sql, args...)
 }
 
 func (d *DAO) querier(ctx context.Context) DBTX {
-	if tx, ok := ExtractTx(ctx); ok {
+	if tx, ok := GetTx(ctx); ok {
 		return tx
 	}
 

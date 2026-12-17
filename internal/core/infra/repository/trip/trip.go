@@ -49,7 +49,7 @@ func (r *Repository) Create(ctx context.Context, t *trip.Trip) (*trip.Trip, erro
 			case "trips_user_id_one_active_trip_key":
 				return nil, errs.New(trip.CodeUserBusy, "User already has an active trip", err)
 
-			case "trips_driver_id_status_idx", "trips_driver_id_one_active_trip_key":
+			case "trips_driver_id_status_idx":
 				return nil, errs.New(trip.CodeDriverBusy, "Driver already has an active trip", err)
 			}
 		}
@@ -67,7 +67,11 @@ func (r *Repository) Finish(ctx context.Context, t *trip.Trip) (*trip.Trip, erro
 			updated_at      = now()
 		WHERE id = @id
 		RETURNING *`
-	args := pgx.StrictNamedArgs{"id": t.ID, "status": t.Status, "finished_at": t.FinishedAt}
+	args := pgx.StrictNamedArgs{
+		"id":          t.ID,
+		"status":      t.Status,
+		"finished_at": t.FinishedAt,
+	}
 
 	entity, err := r.dao.QueryOne[TripEntity](ctx, sql, args)
 	if err != nil {
