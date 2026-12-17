@@ -1,0 +1,23 @@
+package: tripv1
+output: gen/openapi/trip/v1/api.gen.go
+
+generate:
+  chi-server: true
+  models: true
+  embedded-spec: true
+
+output-options:
+  skip-enum-validate: true
+  name-normalizer: ToCamelCaseWithInitialisms
+  type-mapping:
+    string:
+      formats:
+        uuid:
+          type: uuid.UUID
+
+additional-imports:
+  - alias: uuid
+    package: github.com/google/uuid
+
+compatibility:
+  schema-merging-behavior: v3

@@ -2,15 +2,17 @@ syntax = "proto3";
 
 package tripgo.push.v1;
 
-option go_package = "github.com/course-go-autumn-2026/homework/gen/push/v1;pushv1";
-
 import "google/protobuf/timestamp.proto";
 
+option go_package = " github.com/MishkaGql/template/gen/proto/push/v1;pushv1";
+
+// заполнить
 service PushService {
   // Принимает команду на отправку push-уведомления.
   // Реальная интеграция с APNs/FCM в учебный scope не входит.
   rpc SendPush(SendPushRequest) returns (SendPushResponse);
 }
+
 enum PushKind {
   PUSH_KIND_UNSPECIFIED = 0;
   PUSH_KIND_REQUEST_POSITION = 1;
