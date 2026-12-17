@@ -2,30 +2,29 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-
-	"github.com/MishkaGql/template/internal/config/observability"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-func NewObservability(ctx context.Context) (*observability.Provider, error) {
-	res, err := resource.New(ctx,
-		resource.WithFromEnv(),
-		resource.WithTelemetrySDK(),
-		resource.WithAttributes(attribute.String("service.name", observability.ServiceName)),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("build resource: %w", err)
-	}
+type Observability struct {
+	Traces      *sdktrace.TracerProvider
+	Metrics     *metric.MeterProvider
+	ServiceName string
+}
+
+func NewObservability(ctx context.Context) (*Observability, error) {
+	res := resource.Default()
+	serviceName, _ := res.Set().Value(semconv.ServiceNameKey)
 
 	traceExporter, err := otlptracehttp.New(ctx)
 	if err != nil {
@@ -35,7 +34,6 @@ func NewObservability(ctx context.Context) (*observability.Provider, error) {
 	traces := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(res),
 		sdktrace.WithBatcher(traceExporter),
-		sdktrace.WithSampler(samplerFromEnv()),
 	)
 
 	metricExporter, err := otlpmetrichttp.New(ctx)
@@ -53,5 +51,13 @@ func NewObservability(ctx context.Context) (*observability.Provider, error) {
 	otel.SetMeterProvider(metrics)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
-	return observability.NewProvider(traces, metrics), nil
+	return &Observability{
+		traces:      traces,
+		metrics:     metrics,
+		serviceName: serviceName.String(),
+	}, nil
+}
+
+func (o *Observability) Shutdown(ctx context.Context) error {
+	return errors.Join(o.traces.Shutdown(ctx), o.metrics.Shutdown(ctx))
 }

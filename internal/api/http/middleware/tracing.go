@@ -2,25 +2,37 @@ package middleware
 
 import (
 	"net/http"
+	"strconv"
 
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
-func Tracing(serviceName string) func(http.Handler) http.Handler {
-	return otelhttp.NewMiddleware(serviceName,
-		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
-			if route := findRoutePattern(r); route != "" {
-				return r.Method + " " + route
+func Tracing(tracer trace.Tracer) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, span := tracer.Start(
+				r.Context(),
+				r.Method+" "+getRoutePattern(r),
+				trace.WithSpanKind(trace.SpanKindServer),
+				trace.WithAttributes(
+					semconv.HTTPRequestMethodKey.String(r.Method),
+				),
+			)
+			defer span.End()
+
+			next.ServeHTTP(w, r.WithContext(ctx))
+
+			status := GetWrapWriter(w).Status()
+
+			span.SetAttributes(semconv.HTTPResponseStatusCode(status))
+
+			if status >= http.StatusInternalServerError {
+				span.SetAttributes(attribute.String("error.type", strconv.Itoa(status)))
+				span.SetStatus(codes.Error, "")
 			}
-			return r.Method
-		}),
-		otelhttp.WithMetricAttributesFn(func(r *http.Request) []attribute.KeyValue {
-			if route := findRoutePattern(r); route != "" {
-				return []attribute.KeyValue{semconv.HTTPRoute(route)}
-			}
-			return nil
-		}),
-	)
+		})
+	}
 }

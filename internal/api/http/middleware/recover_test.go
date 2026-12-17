@@ -1,31 +1,64 @@
 package middleware
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/MishkaGql/template/internal/core/errs"
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
+
+	tripv1 "github.com/MishkaGql/template/gen/openapi/trip/v1"
 )
 
-func TestRecoverReturnsProblemOnPanic(t *testing.T) {
-	h := Recover(slog.New(slog.DiscardHandler))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		panic("boom")
-	}))
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+func TestRecover_Problem_Panic(t *testing.T) {
+	mux := chi.NewRouter()
 
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
-	require.Contains(t, w.Body.String(), `"code":"internal_error"`)
+	mux.Use(WrapResponseWriter)
+	mux.Use(Recover(slog.New(slog.DiscardHandler)))
+
+	mux.Get(PatternPath, func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, GetPath(1), nil)
+	mux.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+	require.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+
+	var problem tripv1.Problem
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
+
+	// вернутся
+	detail := "Internal server error"
+	require.Equal(t, tripv1.Problem{
+		Type:   "https://tripgo.example/problems/internal-error",
+		Title:  "Internal Server Error",
+		Status: http.StatusInternalServerError,
+		Code:   string(errs.CodeInternalError),
+		Detail: &detail,
+	}, problem)
 }
 
-func TestRecoverPassesThroughNormalResponse(t *testing.T) {
-	h := Recover(slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+func TestRecover_Success(t *testing.T) {
+	mux := chi.NewRouter()
+
+	mux.Use(WrapResponseWriter)
+	mux.Use(Recover(slog.New(slog.DiscardHandler)))
+
+	mux.Get(PatternPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	}))
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
-	require.Equal(t, http.StatusNoContent, w.Code)
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, PatternPath, nil)
+	mux.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	require.Empty(t, rec.Body.Bytes())
 }

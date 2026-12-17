@@ -3,60 +3,34 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
-
-	chimiddleware "github.com/go-chi/chi/v5/middleware"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/MishkaGql/template/internal/core/tracelog"
 )
 
-func Logging(serviceName string, logger *slog.Logger) func(http.Handler) http.Handler {
+func Logging(serviceName string, log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
+			next.ServeHTTP(w, r)
+			elapsed := time.Since(start).Milliseconds()
 
-			rec := chimiddleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			status := GetWrapWriter(w).Status()
 
-			next.ServeHTTP(rec, r)
-
-			status := rec.Status()
-			if status == 0 {
-				status = http.StatusOK
-			}
 			level := slog.LevelInfo
 			if status >= http.StatusInternalServerError {
 				level = slog.LevelError
 			}
 
-			markSpanError(r, status)
-
-			tracelog.WithTrace(r.Context(), logger).Log(r.Context(), level, "request handled",
-				slog.String("service", serviceName),
-				slog.String("method", r.Method),
-				slog.String("route", findRoutePattern(r)),
-				slog.Int("status", status),
-				slog.Int64("duration_ms", time.Since(start).Milliseconds()),
-			)
+			tracelog.WithTrace(r.Context(), log).
+				Log(r.Context(), level,
+					"request handled",
+					"service", serviceName,
+					"method", r.Method,
+					"route", getRoutePattern(r),
+					"status", status,
+					"duration_ms", elapsed,
+				)
 		})
 	}
-}
-
-func markSpanError(r *http.Request, status int) {
-	if status < http.StatusBadRequest {
-		return
-	}
-
-	span := trace.SpanFromContext(r.Context())
-	if !span.IsRecording() {
-		return
-	}
-
-	errorType := "http_" + strconv.Itoa(status)
-
-	span.SetStatus(codes.Error, errorType)
-	span.SetAttributes(attribute.String("error.type", errorType))
 }

@@ -7,50 +7,86 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 )
 
-func TestLoggingRecordsRouteAndStatus(t *testing.T) {
-	tests := []struct {
-		name       string
-		status     int
-		wantStatus int
-		level      string
-	}{
-		{"ImplicitOK", 0, http.StatusOK, "INFO"},
-		{"Conflict", http.StatusConflict, http.StatusConflict, "INFO"},
-		{"InternalError", http.StatusInternalServerError, http.StatusInternalServerError, "ERROR"},
-	}
+type requestLog struct {
+	Level      string `json:"level"`
+	Message    string `json:"msg"`
+	Route      string `json:"route"`
+	Method     string `json:"method"`
+	Status     int    `json:"status"`
+	Service    string `json:"service"`
+	DurationMs int64  `json:"duration_ms"`
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var logs bytes.Buffer
-			router := chi.NewRouter()
-			router.Use(Logging("trips-service", slog.New(slog.NewJSONHandler(&logs, nil))))
-			router.Post("/trips/{tripId}", func(w http.ResponseWriter, _ *http.Request) {
-				if tt.status != 0 {
-					w.WriteHeader(tt.status)
-				}
-			})
-			router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/trips/123", nil))
+func TestLogging_LogInfo_Success(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const duration = 50 * time.Millisecond
+		var logs bytes.Buffer
 
-			var record struct {
-				Level   string `json:"level"`
-				Message string `json:"msg"`
-				Route   string `json:"route"`
-				Method  string `json:"method"`
-				Status  int    `json:"status"`
-				Service string `json:"service"`
-			}
-			require.NoError(t, json.Unmarshal(logs.Bytes(), &record))
-			require.Equal(t, tt.level, record.Level)
-			require.Equal(t, tt.wantStatus, record.Status)
-			require.Equal(t, "request handled", record.Message)
-			require.Equal(t, "/trips/{tripId}", record.Route)
-			require.Equal(t, http.MethodPost, record.Method)
-			require.Equal(t, "trips-service", record.Service)
+		mux := chi.NewRouter()
+
+		mux.Use(WrapResponseWriter)
+		mux.Use(Logging("trips-service", slog.New(slog.NewJSONHandler(&logs, nil))))
+
+		mux.Post(PatternPath, func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(duration)
+			w.WriteHeader(http.StatusOK)
 		})
-	}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, GetPath(1), nil)
+		mux.ServeHTTP(rec, req)
+
+		var record requestLog
+		require.NoError(t, json.Unmarshal(logs.Bytes(), &record))
+		require.Equal(t, requestLog{
+			Level:      "INFO",
+			Message:    "request handled",
+			Route:      PatternPath,
+			Method:     http.MethodPost,
+			Status:     http.StatusOK,
+			Service:    "trips-service",
+			DurationMs: duration.Milliseconds(),
+		}, record)
+	})
+}
+
+func TestLogging_LogError_ServerError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const duration = 50 * time.Millisecond
+		var logs bytes.Buffer
+
+		mux := chi.NewRouter()
+
+		mux.Use(WrapResponseWriter)
+		mux.Use(Logging("trips-service", slog.New(slog.NewJSONHandler(&logs, nil))))
+
+		mux.Post(PatternPath, func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(duration)
+			w.WriteHeader(http.StatusInternalServerError)
+		})
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, GetPath(1), nil)
+		mux.ServeHTTP(rec, req)
+
+		var record requestLog
+		require.NoError(t, json.Unmarshal(logs.Bytes(), &record))
+		require.Equal(t, requestLog{
+			Level:      "ERROR",
+			Message:    "request handled",
+			Route:      PatternPath,
+			Method:     http.MethodPost,
+			Status:     http.StatusInternalServerError,
+			Service:    "trips-service",
+			DurationMs: duration.Milliseconds(),
+		}, record)
+	})
+
 }
