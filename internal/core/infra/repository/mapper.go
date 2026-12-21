@@ -1,22 +1,22 @@
 package repository
 
 import (
-	tripdomain "github.com/MishkaGql/template/internal/core/domain/trip"
+ "github.com/MishkaGql/template/internal/core/domain/trip"
 )
 
-func toTripDomain(t TripEntity) *tripdomain.Trip {
-	return &tripdomain.Trip{
+func toTripDomain(t TripEntity) *trip.Trip {
+	return &trip.Trip{
 		ID:       t.ID,
 		UserID:   t.UserID,
 		DriverID: t.DriverID,
 		Price:    t.Price,
-		Status:   tripdomain.Status(t.Status),
+		Status:   trip.Status(t.Status),
 
-		StartPoint: tripdomain.Coordinates{
+		StartPoint: trip.Coordinates{
 			Latitude:  t.StartLatitude,
 			Longitude: t.StartLongitude,
 		},
-		EndPoint: tripdomain.Coordinates{
+		EndPoint: trip.Coordinates{
 			Latitude:  t.EndLatitude,
 			Longitude: t.EndLongitude,
 		},
@@ -27,7 +27,7 @@ func toTripDomain(t TripEntity) *tripdomain.Trip {
 	}
 }
 
-func toTripEntity(t *tripdomain.Trip) TripEntity {
+func toTripEntity(t *trip.Trip) TripEntity {
 	return TripEntity{
 		ID:       t.ID,
 		UserID:   t.UserID,
@@ -46,11 +46,11 @@ func toTripEntity(t *tripdomain.Trip) TripEntity {
 	}
 }
 
-func toPositionDomain(position PositionEntity) *tripdomain.Position {
-	return &tripdomain.Position{
+func toPositionDomain(position PositionEntity) *trip.Position {
+	return &trip.Position{
 		ID:     position.ID,
 		TripID: position.TripID,
-		Coordinates: tripdomain.Coordinates{
+		Coordinates: trip.Coordinates{
 			Latitude:  position.Latitude,
 			Longitude: position.Longitude,
 		},
@@ -58,7 +58,7 @@ func toPositionDomain(position PositionEntity) *tripdomain.Position {
 	}
 }
 
-func toPositionEntity(position *tripdomain.Position) PositionEntity {
+func toPositionEntity(position *trip.Position) PositionEntity {
 	return PositionEntity{
 		ID:         position.ID,
 		TripID:     position.TripID,
@@ -68,15 +68,15 @@ func toPositionEntity(position *tripdomain.Position) PositionEntity {
 	}
 }
 
-func toListPositionDomain(entities []PositionEntity) []tripdomain.Position {
-	positions := make([]tripdomain.Position, 0, len(entities))
+func toListPositionDomain(entities []PositionEntity) []trip.Position {
+	positions := make([]trip.Position, 0, len(entities))
 	for _, entity := range entities {
 		positions = append(positions, *toPositionDomain(entity))
 	}
 	return positions
 }
 
-func toStatusHistoryEntity(h *tripdomain.StatusHistory) StatusHistoryEntity {
+func toStatusHistoryEntity(h *trip.StatusHistory) StatusHistoryEntity {
 	entity := StatusHistoryEntity{
 		TripID:   h.TripID,
 		ToStatus: string(h.ToStatus),

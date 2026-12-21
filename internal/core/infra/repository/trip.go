@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	tripdomain "github.com/MishkaGql/template/internal/core/domain/trip"
+	"github.com/MishkaGql/template/internal/core/domain/trip"
 	"github.com/MishkaGql/template/internal/core/errs"
 	"github.com/MishkaGql/template/internal/core/infra/repository/db"
 	"github.com/MishkaGql/template/internal/core/worker/positions"
@@ -27,7 +27,7 @@ func NewRepository(pool *pgxpool.Pool, queryTimeout time.Duration) *Repository {
 	}
 }
 
-func (r *Repository) Create(ctx context.Context, t *tripdomain.Trip) (*tripdomain.Trip, error) {
+func (r *Repository) Create(ctx context.Context, t *trip.Trip) (*trip.Trip, error) {
 	sql := `
 		INSERT INTO trips (
 			id, user_id, driver_id,
@@ -47,10 +47,10 @@ func (r *Repository) Create(ctx context.Context, t *tripdomain.Trip) (*tripdomai
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == uniqueViolation {
 			switch pgErr.ConstraintName {
 			case "trips_user_id_one_active_trip_key":
-				return nil, errs.New(tripdomain.CodeUserBusy, "User already has an active trip", err)
+				return nil, errs.New(trip.CodeUserBusy, "User already has an active trip", err)
 
 			case "trips_driver_id_status_idx":
-				return nil, errs.New(tripdomain.CodeDriverBusy, "Driver already has an active trip", err)
+				return nil, errs.New(trip.CodeDriverBusy, "Driver already has an active trip", err)
 			}
 		}
 		return nil, errs.NewInternal(fmt.Errorf("create trip: %w", err))
@@ -59,7 +59,7 @@ func (r *Repository) Create(ctx context.Context, t *tripdomain.Trip) (*tripdomai
 	return toTripDomain(entity), nil
 }
 
-func (r *Repository) Finish(ctx context.Context, t *tripdomain.Trip) (*tripdomain.Trip, error) {
+func (r *Repository) Finish(ctx context.Context, t *trip.Trip) (*trip.Trip, error) {
 	sql := `
 		UPDATE trips SET
 			status          = @status,
@@ -76,7 +76,7 @@ func (r *Repository) Finish(ctx context.Context, t *tripdomain.Trip) (*tripdomai
 	entity, err := r.dao.QueryOne[TripEntity](ctx, sql, args)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errs.New(tripdomain.CodeTripNotFound, "Trip was not found", err)
+			return nil, errs.New(trip.CodeTripNotFound, "Trip was not found", err)
 		}
 		return nil, errs.NewInternal(fmt.Errorf("finish trip: %w", err))
 	}
@@ -84,14 +84,14 @@ func (r *Repository) Finish(ctx context.Context, t *tripdomain.Trip) (*tripdomai
 	return toTripDomain(entity), nil
 }
 
-func (r *Repository) Get(ctx context.Context, id uuid.UUID) (*tripdomain.Trip, error) {
+func (r *Repository) Get(ctx context.Context, id uuid.UUID) (*trip.Trip, error) {
 	sql := `SELECT * FROM trips WHERE id = @id`
 	args := pgx.StrictNamedArgs{"id": id}
 
 	entity, err := r.dao.QueryOne[TripEntity](ctx, sql, args)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errs.New(tripdomain.CodeTripNotFound, "Trip was not found", err)
+			return nil, errs.New(trip.CodeTripNotFound, "Trip was not found", err)
 		}
 		return nil, errs.NewInternal(fmt.Errorf("get trip: %w", err))
 	}
@@ -99,7 +99,7 @@ func (r *Repository) Get(ctx context.Context, id uuid.UUID) (*tripdomain.Trip, e
 	return toTripDomain(entity), nil
 }
 
-func (r *Repository) GetForUpdate(ctx context.Context, id uuid.UUID) (*tripdomain.Trip, error) {
+func (r *Repository) GetForUpdate(ctx context.Context, id uuid.UUID) (*trip.Trip, error) {
 	if _, ok := db.GetTx(ctx); !ok {
 		return nil, errs.NewInternal(errors.New("get trip for update requires a transaction"))
 	}
@@ -110,7 +110,7 @@ func (r *Repository) GetForUpdate(ctx context.Context, id uuid.UUID) (*tripdomai
 	entity, err := r.dao.QueryOne[TripEntity](ctx, sql, args)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errs.New(tripdomain.CodeTripNotFound, "Trip was not found", err)
+			return nil, errs.New(trip.CodeTripNotFound, "Trip was not found", err)
 		}
 		return nil, errs.NewInternal(fmt.Errorf("get trip for update: %w", err))
 	}
@@ -118,7 +118,7 @@ func (r *Repository) GetForUpdate(ctx context.Context, id uuid.UUID) (*tripdomai
 	return toTripDomain(entity), nil
 }
 
-func (r *Repository) SaveStatusHistory(ctx context.Context, h *tripdomain.StatusHistory) error {
+func (r *Repository) SaveStatusHistory(ctx context.Context, h *trip.StatusHistory) error {
 	sql := `
 		INSERT INTO trip_status_history (trip_id, from_status, to_status)
 		VALUES (@trip_id, @from_status, @to_status);

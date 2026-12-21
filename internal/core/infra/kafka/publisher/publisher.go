@@ -35,42 +35,36 @@ func NewPublisher(
 }
 
 func (p *Publisher) Publish(ctx context.Context, record *kgo.Record) error {
-	ctx, cancel := context.WithTimeout(ctx, p.publishTimeout)
-	defer cancel()
+    ctx, cancel := context.WithTimeout(ctx, p.publishTimeout)
+    defer cancel()
 
-	destination := semconv.MessagingDestinationName(record.Topic)
-	ctx, span := p.tracer.Start(
-		ctx,
-		record.Topic+" "+operationSend,
-		trace.WithSpanKind(trace.SpanKindProducer),
-		trace.WithAttributes(
-			semconv.MessagingSystemKafka,
-			destination,
-			semconv.MessagingOperationTypeKey.String(operationSend),
-		),
-	)
+    ctx, span := p.tracer.Start(
+        ctx,
+        record.Topic+" "+operationSend,
+        trace.WithSpanKind(trace.SpanKindProducer),
+        trace.WithAttributes(
+            semconv.MessagingSystemKafka,
+            semconv.MessagingDestinationName(record.Topic),
+            semconv.MessagingOperationTypeKey.String(operationSend),
+        ),
+    )
+    defer span.End()
 
-	defer span.End()
+    start := time.Now()
+    err := p.client.ProduceSync(ctx, record).FirstErr()
+	elapsed := time.Since(start).Seconds()
 
-	start := time.Now()
-	result := make(chan error, 1)
-	p.client.Produce(ctx, record, func(_ *kgo.Record, err error) {
-		result <- err
-	})
+    p.metrics.Duration.Record(
+        ctx,
+        elapsed,
+        metric.WithAttributes(semconv.MessagingDestinationName(record.Topic)),
+    )
 
-	var err error
-	select {
-	case err = <-result:
-	case <-ctx.Done():
-		err = ctx.Err()
-	}
+    if err != nil {
+        span.RecordError(err)
+        span.SetAttributes(semconv.ErrorType(err))
+        span.SetStatus(codes.Error, "publish failed")
+    }
 
-	p.metrics.Duration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(destination))
-
-	if err != nil {
-		span.RecordError(err)
-		span.SetAttributes(semconv.ErrorType(err))
-		span.SetStatus(codes.Error, "publish failed")
-	}
-	return err
+    return err
 }
