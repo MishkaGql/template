@@ -4,30 +4,28 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/MishkaGql/template/internal/config/metrics"
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/MishkaGql/template/internal/core/domain/trip"
 	"github.com/MishkaGql/template/internal/core/tracelog"
 )
-
-type CompletionPublisher interface {
-	TripCompleted(ctx context.Context, completed *trip.Trip)
-}
 
 type Service struct {
 	completions CompletionPublisher
 	repo        Repository
 	tx          TxManager
 	logger      *slog.Logger
-	metrics     *metrics.Metrics
+	metrics     *Metrics
 }
 
 func NewService(
 	repo Repository,
 	tx TxManager,
 	logger *slog.Logger,
-	metrics *metrics.Metrics,
+	meter metric.Meter,
 	publisher CompletionPublisher,
 ) *Service {
+	metrics := NewMetrics(meter)
 	return &Service{
 		repo:        repo,
 		tx:          tx,

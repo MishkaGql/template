@@ -157,7 +157,9 @@ message ListPositionsRequest {
   ];
 
   google.protobuf.Timestamp from = 2;
+
   google.protobuf.Timestamp to = 3;
+
   int32 limit = 4;
 }
 

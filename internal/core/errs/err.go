@@ -8,10 +8,10 @@ import (
 type Code string
 
 const (
-	InvalidRequest   Code = "invalid_request"
-	InternalError    Code = "internal_error"
-	MethodNotAllowed Code = "method_not_allowed"
-	RouteNotFound    Code = "route_not_found"
+	CodeInvalidRequest   Code = "invalid_request"
+	CodeInternalError    Code = "internal_error"
+	CodeMethodNotAllowed Code = "method_not_allowed"
+	CodePathNotFound     Code = "route_not_found"
 )
 
 type Error struct {
@@ -77,7 +77,7 @@ func New(code Code, msg string, cause error) *Error {
 func NewInternal(cause error) *Error {
 	return &Error{
 		message: "Internal server error",
-		code:    InternalError,
+		code:    CodeInternalError,
 		cause:   cause,
 	}
 }
@@ -85,6 +85,6 @@ func NewInternal(cause error) *Error {
 func NewValidation() *Error {
 	return &Error{
 		message: "Request validation failed",
-		code:    InvalidRequest,
+		code:    CodeInvalidRequest,
 	}
 }

@@ -1,19 +1,27 @@
 package setup
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 )
 
-func NewLogger(level string) *slog.Logger {
+func NewLogger(level string) (*slog.Logger, error) {
 	var lvl slog.Level
+
 	if err := lvl.UnmarshalText([]byte(level)); err != nil {
-		lvl = slog.LevelInfo
+		return nil, fmt.Errorf("parse log level: %w", err)
 	}
 
-	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	opts := &slog.HandlerOptions{
 		Level: lvl,
-	})
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Value.Kind() == slog.KindTime {
+				return slog.Time(a.Key, a.Value.Time().UTC())
+			}
+			return a
+		},
+	}
 
-	return slog.New(handler)
+	return slog.New(slog.NewJSONHandler(os.Stdout, opts)), nil
 }

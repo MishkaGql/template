@@ -20,7 +20,7 @@ const internalErrorJSON = `{
 	"type":"https://tripgo.example/problems/internal-error",
 	"title":"Internal Server Error",
 	"status":500,
-	"code":"` + string(errs.InternalError) + `",
+	"code":"` + string(errs.CodeInternalError) + `",
 	"detail":"Internal server error"
 }`
 

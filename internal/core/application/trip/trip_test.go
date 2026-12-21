@@ -10,8 +10,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/mock/gomock"
 
-	"github.com/MishkaGql/template/internal/config/metrics"
-
 	"github.com/MishkaGql/template/internal/core/domain/trip"
 	"github.com/MishkaGql/template/internal/core/errs"
 	"github.com/MishkaGql/template/internal/core/errs/errstest"
@@ -40,9 +38,9 @@ func TestCreate_Success(t *testing.T) {
 	)
 
 	counters := &metricsRecorder{}
-	svc := NewService(repo, tx, testLogger(), counters.metrics(), nil)
+	svc := testService(repo, tx, testLogger(), counters.metrics(), nil)
 
-	out, err := svc.Create(ctx, validInput())
+	out, err := svc.CreateTrip(ctx, validInput())
 	if err != nil {
 		t.Fatalf("не ожидали ошибку: %v", err)
 	}
@@ -75,11 +73,11 @@ func TestCreate_InternalError_CommitFailed(t *testing.T) {
 	)
 
 	counters := &metricsRecorder{}
-	svc := NewService(repo, tx, testLogger(), counters.metrics(), nil)
+	svc := testService(repo, tx, testLogger(), counters.metrics(), nil)
 
-	_, err := svc.Create(t.Context(), validInput())
+	_, err := svc.CreateTrip(t.Context(), validInput())
 
-	errstest.AssertCode(t, err, errs.InternalError)
+	errstest.AssertCode(t, err, errs.CodeInternalError)
 
 	if counters.created.value != 0 {
 		t.Errorf("Create() counter = %d, want 0 after commit failure", counters.created.value)
@@ -92,9 +90,9 @@ func TestGet_Success(t *testing.T) {
 
 	repo.EXPECT().Get(gomock.Any(), testTripID).Return(activeTrip(), nil)
 
-	svc := NewService(repo, NewMockTxManager(ctrl), testLogger(), nil, nil)
+	svc := testService(repo, NewMockTxManager(ctrl), testLogger(), nil, nil)
 
-	out, err := svc.Get(t.Context(), testTripID)
+	out, err := svc.GetTrip(t.Context(), testTripID)
 	if err != nil {
 		t.Fatalf("не ожидали ошибку: %v", err)
 	}
@@ -112,9 +110,9 @@ func TestGet_TripNotFound_UnknownTripID(t *testing.T) {
 		Get(gomock.Any(), testTripID).
 		Return(nil, errs.New(trip.CodeTripNotFound, "Trip was not found", nil))
 
-	svc := NewService(repo, NewMockTxManager(ctrl), testLogger(), nil, nil)
+	svc := testService(repo, NewMockTxManager(ctrl), testLogger(), nil, nil)
 
-	_, err := svc.Get(t.Context(), testTripID)
+	_, err := svc.GetTrip(t.Context(), testTripID)
 
 	errstest.AssertCode(t, err, trip.CodeTripNotFound)
 }
@@ -139,9 +137,11 @@ func TestFinish_Success(t *testing.T) {
 	)
 
 	counters := &metricsRecorder{}
-	svc := NewService(repo, tx, testLogger(), counters.metrics(), nil)
+	publisher := NewMockCompletionPublisher(ctrl)
+	publisher.EXPECT().TripCompleted(gomock.Any(), current)
+	svc := testService(repo, tx, testLogger(), counters.metrics(), publisher)
 
-	out, err := svc.Finish(ctx, testTripID)
+	out, err := svc.FinishTrip(ctx, testTripID)
 	if err != nil {
 		t.Fatalf("не ожидали ошибку: %v", err)
 	}
@@ -166,11 +166,11 @@ func TestFinish_InternalError_HistorySaveFailed(t *testing.T) {
 
 	counters := &metricsRecorder{}
 	tx, _ := expectTransaction(t, ctrl)
-	svc := NewService(repo, tx, testLogger(), counters.metrics(), nil)
+	svc := testService(repo, tx, testLogger(), counters.metrics(), nil)
 
-	_, err := svc.Finish(t.Context(), testTripID)
+	_, err := svc.FinishTrip(t.Context(), testTripID)
 
-	errstest.AssertCode(t, err, errs.InternalError)
+	errstest.AssertCode(t, err, errs.CodeInternalError)
 
 	if counters.completed.value != 0 {
 		t.Errorf("Finish() counter = %d, want 0 after rollback", counters.completed.value)
@@ -237,8 +237,8 @@ type metricsRecorder struct {
 	completed testCounter
 }
 
-func (m *metricsRecorder) metrics() *metrics.Metrics {
-	return &metrics.Metrics{TripsCreated: &m.created, TripsCompleted: &m.completed}
+func (m *metricsRecorder) metrics() *Metrics {
+	return &Metrics{TripsCreated: &m.created, TripsCompleted: &m.completed}
 }
 
 type testCounter struct {
@@ -248,4 +248,8 @@ type testCounter struct {
 
 func (c *testCounter) Add(_ context.Context, delta int64, _ ...metric.AddOption) {
 	c.value += delta
+}
+
+func testService(repo Repository, tx TxManager, logger *slog.Logger, metrics *Metrics, publisher CompletionPublisher) *Service {
+	return &Service{repo: repo, tx: tx, logger: logger, metrics: metrics, completions: publisher}
 }

@@ -13,6 +13,7 @@ output-options:
       formats:
         uuid:
           type: uuid.UUID
+          import: github.com/google/uuid
 
 additional-imports:
   - alias: uuid

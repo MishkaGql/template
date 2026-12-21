@@ -18,6 +18,42 @@ import (
 	gomock "go.uber.org/mock/gomock"
 )
 
+// MockCompletionPublisher is a mock of CompletionPublisher interface.
+type MockCompletionPublisher struct {
+	ctrl     *gomock.Controller
+	recorder *MockCompletionPublisherMockRecorder
+	isgomock struct{}
+}
+
+// MockCompletionPublisherMockRecorder is the mock recorder for MockCompletionPublisher.
+type MockCompletionPublisherMockRecorder struct {
+	mock *MockCompletionPublisher
+}
+
+// NewMockCompletionPublisher creates a new mock instance.
+func NewMockCompletionPublisher(ctrl *gomock.Controller) *MockCompletionPublisher {
+	mock := &MockCompletionPublisher{ctrl: ctrl}
+	mock.recorder = &MockCompletionPublisherMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockCompletionPublisher) EXPECT() *MockCompletionPublisherMockRecorder {
+	return m.recorder
+}
+
+// TripCompleted mocks base method.
+func (m *MockCompletionPublisher) TripCompleted(ctx context.Context, completed *trip.Trip) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "TripCompleted", ctx, completed)
+}
+
+// TripCompleted indicates an expected call of TripCompleted.
+func (mr *MockCompletionPublisherMockRecorder) TripCompleted(ctx, completed any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TripCompleted", reflect.TypeOf((*MockCompletionPublisher)(nil).TripCompleted), ctx, completed)
+}
+
 // MockTxManager is a mock of TxManager interface.
 type MockTxManager struct {
 	ctrl     *gomock.Controller
@@ -95,19 +131,34 @@ func (mr *MockRepositoryMockRecorder) Create(ctx, t any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockRepository)(nil).Create), ctx, t)
 }
 
-// CreateTripPosition mocks base method.
-func (m *MockRepository) CreateTripPosition(ctx context.Context, position *trip.Position) (*trip.Position, error) {
+// CreatePosition mocks base method.
+func (m *MockRepository) CreatePosition(ctx context.Context, position *trip.Position) (*trip.Position, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreateTripPosition", ctx, position)
+	ret := m.ctrl.Call(m, "CreatePosition", ctx, position)
 	ret0, _ := ret[0].(*trip.Position)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// CreateTripPosition indicates an expected call of CreateTripPosition.
-func (mr *MockRepositoryMockRecorder) CreateTripPosition(ctx, position any) *gomock.Call {
+// CreatePosition indicates an expected call of CreatePosition.
+func (mr *MockRepositoryMockRecorder) CreatePosition(ctx, position any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateTripPosition", reflect.TypeOf((*MockRepository)(nil).CreateTripPosition), ctx, position)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePosition", reflect.TypeOf((*MockRepository)(nil).CreatePosition), ctx, position)
+}
+
+// Finish mocks base method.
+func (m *MockRepository) Finish(ctx context.Context, t *trip.Trip) (*trip.Trip, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Finish", ctx, t)
+	ret0, _ := ret[0].(*trip.Trip)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Finish indicates an expected call of Finish.
+func (mr *MockRepositoryMockRecorder) Finish(ctx, t any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Finish", reflect.TypeOf((*MockRepository)(nil).Finish), ctx, t)
 }
 
 // Get mocks base method.
@@ -140,6 +191,21 @@ func (mr *MockRepositoryMockRecorder) GetForUpdate(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForUpdate", reflect.TypeOf((*MockRepository)(nil).GetForUpdate), ctx, id)
 }
 
+// InsertProcessedCommand mocks base method.
+func (m *MockRepository) InsertProcessedCommand(ctx context.Context, commandID, tripID uuid.UUID) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "InsertProcessedCommand", ctx, commandID, tripID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// InsertProcessedCommand indicates an expected call of InsertProcessedCommand.
+func (mr *MockRepositoryMockRecorder) InsertProcessedCommand(ctx, commandID, tripID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InsertProcessedCommand", reflect.TypeOf((*MockRepository)(nil).InsertProcessedCommand), ctx, commandID, tripID)
+}
+
 // ListTripPositions mocks base method.
 func (m *MockRepository) ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error) {
 	m.ctrl.T.Helper()
@@ -169,17 +235,16 @@ func (mr *MockRepositoryMockRecorder) SaveStatusHistory(ctx, h any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveStatusHistory", reflect.TypeOf((*MockRepository)(nil).SaveStatusHistory), ctx, h)
 }
 
-// Update mocks base method.
-func (m *MockRepository) Update(ctx context.Context, t *trip.Trip) (*trip.Trip, error) {
+// UpdateLastPositionAt mocks base method.
+func (m *MockRepository) UpdateLastPositionAt(ctx context.Context, position *trip.Position) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Update", ctx, t)
-	ret0, _ := ret[0].(*trip.Trip)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret := m.ctrl.Call(m, "UpdateLastPositionAt", ctx, position)
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
-// Update indicates an expected call of Update.
-func (mr *MockRepositoryMockRecorder) Update(ctx, t any) *gomock.Call {
+// UpdateLastPositionAt indicates an expected call of UpdateLastPositionAt.
+func (mr *MockRepositoryMockRecorder) UpdateLastPositionAt(ctx, position any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockRepository)(nil).Update), ctx, t)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateLastPositionAt", reflect.TypeOf((*MockRepository)(nil).UpdateLastPositionAt), ctx, position)
 }

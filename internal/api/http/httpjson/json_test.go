@@ -10,29 +10,29 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	api "github.com/MishkaGql/template/gen/tripapi"
+	"github.com/MishkaGql/template/gen/openapi/trip/v1"
 	"github.com/MishkaGql/template/internal/core/errs"
 	"github.com/MishkaGql/template/internal/core/errs/errstest"
 )
 
-func TestParseDecodesRequestValidJSON(t *testing.T) {
-	type requestBody struct {
+func TestParse_Success(t *testing.T) {
+	const request = `{"price":1450}`
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(request))
+
+	var got struct {
 		Price int `json:"price"`
 	}
 
-	const body = `{"price":1450}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
-	var got requestBody
 	if err := Parse(req, &got); err != nil {
-		t.Fatalf("Parse(%q): unexpected error: %v", body, err)
+		t.Fatalf("Parse(%q): unexpected error: %v", request, err)
 	}
 
-	if want := 1450; got.Price != want {
-		t.Errorf("Parse(%q) price = %d, want %d", body, got.Price, want)
+	if got.Price != 1450 {
+		t.Errorf("Parse(%q) price = %d, want %d", request, got.Price, 1450)
 	}
 }
 
-func TestParseCodeInvalidRequestInvalidJSONBody(t *testing.T) {
+func TestParse_CodeInvalidRequest(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
@@ -44,22 +44,19 @@ func TestParseCodeInvalidRequestInvalidJSONBody(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tt.body))
 			var got struct {
 				Price int `json:"price"`
 			}
 
 			err := Parse(req, &got)
-			errstest.AssertCode(t, err, errs.InvalidRequest)
+			errstest.AssertCode(t, err, errs.CodeInvalidRequest)
 		})
 	}
 }
 
-func TestSendResponseCodeOKEncodableData(t *testing.T) {
-	t.Parallel()
-
-	want := api.HealthResponse{Status: api.Ok}
+func TestSendResponse_Success(t *testing.T) {
+	want := tripv1.HealthResponse{Status: tripv1.Ok}
 	rec := httptest.NewRecorder()
 
 	SendResponse(rec, want)
@@ -72,7 +69,7 @@ func TestSendResponseCodeOKEncodableData(t *testing.T) {
 		t.Errorf("SendResponse() content type = %q, want application/json", got)
 	}
 
-	var got api.HealthResponse
+	var got tripv1.HealthResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode SendResponse() response: %v", err)
 	}
@@ -82,10 +79,8 @@ func TestSendResponseCodeOKEncodableData(t *testing.T) {
 	}
 }
 
-func TestSendCodeInternalErrorMarshalFailed(t *testing.T) {
-	t.Parallel()
-
-	data := api.Coordinates{Latitude: math.NaN()}
+func TestSendResponse_InternalError_MarshallNan(t *testing.T) {
+	data := tripv1.Coordinates{Latitude: math.NaN()}
 	rec := httptest.NewRecorder()
 
 	Send(rec, MIMEJSON, http.StatusCreated, data)
@@ -98,17 +93,19 @@ func TestSendCodeInternalErrorMarshalFailed(t *testing.T) {
 		t.Errorf("Send() content type = %q, want application/problem+json", got)
 	}
 
-	var got api.Problem
+	var got tripv1.Problem
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode Send() problem: %v", err)
 	}
 
 	detail := "Internal server error"
-	want := api.Problem{
-		Type:   "https://tripgo.example/problems/internal-error",
-		Title:  "Internal Server Error",
-		Status: 500,
-		Code:   "internal_error",
+	def, _ := definitionByCode[errs.CodeInternalError]
+
+	want := tripv1.Problem{
+		Type:   getType(errs.CodeInternalError),
+		Title:  def.title,
+		Status: def.status,
+		Code:   string(errs.CodeInternalError),
 		Detail: &detail,
 	}
 

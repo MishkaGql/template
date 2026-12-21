@@ -30,19 +30,16 @@ type StatusHistory struct {
 }
 
 type Trip struct {
-	ID       uuid.UUID
-	UserID   uuid.UUID
-	DriverID uuid.UUID
-	Price    int64
-	Status   Status
-
-	StartPoint Coordinates
-	EndPoint   Coordinates
-
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	DriverID       uuid.UUID
+	Price          int64
+	Status         Status
+	StartPoint     Coordinates
+	EndPoint       Coordinates
 	LastPositionAt *time.Time
-
-	StartedAt  time.Time
-	FinishedAt *time.Time
+	StartedAt      time.Time
+	FinishedAt     *time.Time
 }
 
 func New(
@@ -83,14 +80,16 @@ func New(
 	}, nil
 }
 
-func (t *Trip) Complete() error {
+func (t *Trip) Complete(finishedAt time.Time) error {
 	if t.Status == StatusCompleted {
 		return errs.New(CodeTripAlreadyCompleted, "Operation is not allowed for a completed trip", nil)
 	}
 
-	t.Status = StatusCompleted
+	if finishedAt.Before(t.StartedAt) {
+		return errs.NewValidation()
+	}
 
-	finishedAt := time.Now()
+	t.Status = StatusCompleted
 	t.FinishedAt = &finishedAt
 
 	return nil

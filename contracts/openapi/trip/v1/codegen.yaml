@@ -17,10 +17,11 @@ output-options:
       formats:
         uuid:
           type: uuid.UUID
+          import: github.com/google/uuid
 
 additional-imports:
-  - alias: uuid
-    package: github.com/google/uuid
+  - package: github.com/google/uuid
+    alias: uuid
 
 compatibility:
   schema-merging-behavior: v3

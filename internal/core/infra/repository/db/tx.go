@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -10,11 +11,12 @@ import (
 type ctxkey struct{}
 
 type TxManager struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	txTimeout time.Duration
 }
 
-func NewTxManager(pool *pgxpool.Pool) *TxManager {
-	return &TxManager{pool: pool}
+func NewTxManager(pool *pgxpool.Pool, txTimeout time.Duration) *TxManager {
+	return &TxManager{pool: pool, txTimeout: txTimeout}
 }
 
 func (m *TxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -23,8 +25,11 @@ func (m *TxManager) Do(ctx context.Context, fn func(ctx context.Context) error) 
 		return fn(ctx)
 	}
 
-	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, ctxkey{}, tx))
+	txCtx, cancel := context.WithTimeout(ctx, m.txTimeout)
+	defer cancel()
+
+	return pgx.BeginTxFunc(txCtx, m.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		return fn(context.WithValue(txCtx, ctxkey{}, tx))
 	})
 }
 

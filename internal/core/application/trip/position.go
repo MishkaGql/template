@@ -32,7 +32,7 @@ func (s *Service) CreatePosition(
 			return err
 		}
 
-		saved, err = s.repo.CreateTripPosition(ctx, position)
+		saved, err = s.repo.CreatePosition(ctx, position)
 		if err != nil {
 			return err
 		}

@@ -1,4 +1,4 @@
 .env
 .tripgo/
 .idea
-coverage.out
+coverage/

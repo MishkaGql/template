@@ -3,6 +3,7 @@ package trip
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -32,6 +33,7 @@ func TestNew_Success(t *testing.T) {
 	if diff := cmp.Diff(want, got, cmpopts.IgnoreFields(Trip{}, "ID", "StartedAt")); diff != "" {
 		t.Errorf("New() mismatch (-want +got):\n%s", diff)
 	}
+
 	if got.ID == uuid.Nil || got.StartedAt.IsZero() {
 		t.Errorf("New() missing ID or start time: id=%v started_at=%v", got.ID, got.StartedAt)
 	}
@@ -52,7 +54,7 @@ func TestNew_InvalidRequest(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := New(tt.userID, tt.driverID, tt.price, start, end)
-			errstest.AssertCode(t, err, errs.InvalidRequest)
+			errstest.AssertCode(t, err, errs.CodeInvalidRequest)
 		})
 	}
 }
@@ -85,7 +87,7 @@ func TestNewCoordinates_InvalidRequest(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := NewCoordinates(tt.coordinates.Latitude, tt.coordinates.Longitude)
-			errstest.AssertCode(t, err, errs.InvalidRequest)
+			errstest.AssertCode(t, err, errs.CodeInvalidRequest)
 		})
 	}
 }
@@ -94,15 +96,28 @@ func TestComplete(t *testing.T) {
 	start, end := validCoordinates()
 	tr := mustNewTrip(t, start, end)
 
-	if err := tr.Complete(); err != nil {
+	finishedAt := tr.StartedAt
+	if err := tr.Complete(finishedAt); err != nil {
 		t.Fatalf("Complete(): unexpected error: %v", err)
 	}
-	if tr.Status != StatusCompleted || tr.FinishedAt == nil {
-		t.Fatalf("Complete() status=%q finished_at=%v, want a completed trip with a finish time", tr.Status, tr.FinishedAt)
+	if tr.Status != StatusCompleted || tr.FinishedAt == nil || !tr.FinishedAt.Equal(finishedAt) {
+		t.Fatalf("Complete() status=%q finished_at=%v, want status %q and finish time %v", tr.Status, tr.FinishedAt, StatusCompleted, finishedAt)
 	}
 
-	err := tr.Complete()
+	err := tr.Complete(finishedAt)
 	errstest.AssertCode(t, err, CodeTripAlreadyCompleted)
+}
+
+func TestComplete_RejectsFinishBeforeStart(t *testing.T) {
+	start, end := validCoordinates()
+	tr := mustNewTrip(t, start, end)
+
+	err := tr.Complete(tr.StartedAt.Add(-time.Second))
+
+	errstest.AssertCode(t, err, errs.CodeInvalidRequest)
+	if tr.Status != StatusActive || tr.FinishedAt != nil {
+		t.Fatalf("Complete() status=%q finished_at=%v after invalid finish time", tr.Status, tr.FinishedAt)
+	}
 }
 
 func validCoordinates() (Coordinates, Coordinates) {

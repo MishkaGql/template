@@ -1,58 +1,68 @@
 package trip
 
 import (
-	api "github.com/MishkaGql/template/gen/tripapi"
-	applicationTrip "github.com/MishkaGql/template/internal/core/application/trip"
+	"time"
+
+	"github.com/MishkaGql/template/gen/openapi/trip/v1"
+	tripapp "github.com/MishkaGql/template/internal/core/application/trip"
 	"github.com/MishkaGql/template/internal/core/domain/trip"
 )
 
-func toInput(request api.TripData) applicationTrip.Input {
-	return applicationTrip.Input{
-		UserID:   request.UserID,
-		DriverID: request.DriverID,
-		Price:    request.Price,
+func toTripInput(req tripv1.TripData) tripapp.Input {
+	return tripapp.Input{
+		UserID:   req.UserID,
+		DriverID: req.DriverID,
+		Price:    req.Price,
 
-		StartPoint: applicationTrip.Coordinates(request.StartPoint),
-		EndPoint:   applicationTrip.Coordinates(request.EndPoint),
+		StartPoint: tripapp.Coordinates(req.StartPoint),
+		EndPoint:   tripapp.Coordinates(req.EndPoint),
 	}
 }
 
-func toResponse(output *trip.Trip) api.Trip {
-	return api.Trip{
-		ID:       output.ID,
-		UserID:   output.UserID,
-		DriverID: output.DriverID,
-		Price:    output.Price,
-		Status:   api.TripStatus(output.Status),
+func toTripResponse(t *trip.Trip) tripv1.Trip {
+	return tripv1.Trip{
+		ID:       t.ID,
+		UserID:   t.UserID,
+		DriverID: t.DriverID,
+		Price:    t.Price,
+		Status:   tripv1.TripStatus(t.Status),
 
-		StartPoint: api.Coordinates(output.StartPoint),
-		EndPoint:   api.Coordinates(output.EndPoint),
+		StartPoint: tripv1.Coordinates(t.StartPoint),
+		EndPoint:   tripv1.Coordinates(t.EndPoint),
 
-		StartedAt:      output.StartedAt,
-		FinishedAt:     output.FinishedAt,
-		LastPositionAt: output.LastPositionAt,
+		StartedAt:      t.StartedAt.UTC(),
+		FinishedAt:     utc(t.FinishedAt),
+		LastPositionAt: utc(t.LastPositionAt),
 	}
 }
 
-func toPositionInput(request api.PositionData) applicationTrip.PositionInput {
-	return applicationTrip.PositionInput{
-		Coords:     applicationTrip.Coordinates(request.Coordinates),
-		RecordedAt: request.RecordedAt,
+func toPositionInput(req tripv1.PositionData) tripapp.PositionInput {
+	return tripapp.PositionInput{
+		Coords:     tripapp.Coordinates(req.Coordinates),
+		RecordedAt: req.RecordedAt,
 	}
 }
 
-func toPositionResponse(position *trip.Position) api.TripPosition {
-	return api.TripPosition{
+func toPositionResponse(position *trip.Position) tripv1.TripPosition {
+	return tripv1.TripPosition{
 		ID:          position.ID,
 		TripID:      position.TripID,
-		Coordinates: api.Coordinates(position.Coordinates),
-		RecordedAt:  position.RecordedAt,
+		Coordinates: tripv1.Coordinates(position.Coordinates),
+		RecordedAt:  position.RecordedAt.UTC(),
 	}
 }
 
-func toPositionsResponse(positions []trip.Position) api.TripPositionsResponse {
-	response := api.TripPositionsResponse{
-		Positions: make([]api.TripPosition, 0, len(positions)),
+func utc(at *time.Time) *time.Time {
+	if at == nil {
+		return nil
+	}
+	value := at.UTC()
+	return &value
+}
+
+func toPositionsResponse(positions []trip.Position) tripv1.TripPositionsResponse {
+	response := tripv1.TripPositionsResponse{
+		Positions: make([]tripv1.TripPosition, 0, len(positions)),
 	}
 	for i := range positions {
 		response.Positions = append(response.Positions, toPositionResponse(&positions[i]))

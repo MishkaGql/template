@@ -2,9 +2,11 @@ package trip
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/MishkaGql/template/internal/core/domain/trip"
-	"github.com/google/uuid"
 )
 
 type Coordinates struct {
@@ -20,8 +22,8 @@ type Input struct {
 	EndPoint   Coordinates
 }
 
-func (s *Service) CreateFromCommand(ctx context.Context, commandID uuid.UUID, input Input) (bool, error) {
-	t, err := newTrip(input)
+func (s *Service) CreateTripFromCommand(ctx context.Context, commandID uuid.UUID, input Input) (bool, error) {
+	t, err := s.newTrip(input)
 	if err != nil {
 		return false, err
 	}
@@ -52,7 +54,7 @@ func (s *Service) CreateFromCommand(ctx context.Context, commandID uuid.UUID, in
 }
 
 func (s *Service) CreateTrip(ctx context.Context, input Input) (*trip.Trip, error) {
-	t, err := newTrip(input)
+	t, err := s.newTrip(input)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +75,7 @@ func (s *Service) CreateTrip(ctx context.Context, input Input) (*trip.Trip, erro
 	return saved, nil
 }
 
-func newTrip(input Input) (*trip.Trip, error) {
+func (s *Service) newTrip(input Input) (*trip.Trip, error) {
 	return trip.New(
 		input.UserID,
 		input.DriverID,
@@ -95,4 +97,47 @@ func (s *Service) saveNewTrip(ctx context.Context, t *trip.Trip) (*trip.Trip, er
 	}
 
 	return saved, nil
+}
+
+func (s *Service) FinishTrip(ctx context.Context, id uuid.UUID) (*trip.Trip, error) {
+	var saved *trip.Trip
+
+	if err := s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+
+		t, err := s.repo.GetForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		from := t.Status
+		if err := t.Complete(time.Now()); err != nil {
+			return err
+		}
+
+		saved, err = s.repo.Finish(ctx, t)
+		if err != nil {
+			return err
+		}
+
+		history := &trip.StatusHistory{
+			TripID:     saved.ID,
+			FromStatus: &from,
+			ToStatus:   saved.Status,
+		}
+		return s.repo.SaveStatusHistory(ctx, history)
+	}); err != nil {
+		return nil, err
+	}
+
+	s.metrics.TripsCompleted.Add(ctx, 1)
+	s.traceLog(ctx, saved).Info("trip completed")
+
+	s.completions.TripCompleted(ctx, saved)
+
+	return saved, nil
+}
+
+func (s *Service) GetTrip(ctx context.Context, id uuid.UUID) (*trip.Trip, error) {
+	return s.repo.Get(ctx, id)
 }

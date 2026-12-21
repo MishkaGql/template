@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/MishkaGql/template/internal/config"
-	"github.com/MishkaGql/template/internal/config/metrics"
 	"github.com/MishkaGql/template/internal/core/tracelog"
 )
 
@@ -25,11 +24,14 @@ const (
 	resultDropped   = "dropped"
 	resultSuccess   = "success"
 	resultError     = "error"
+	resultCancelled = "cancelled"
+	errorTypePanic  = "panic"
 )
 
 type job struct {
-	trip Trip
-	scan trace.SpanContext
+	trip      Trip
+	scan      trace.SpanContext
+	cancelled bool
 }
 
 type Pool struct {
@@ -37,7 +39,8 @@ type Pool struct {
 	repo    Repository
 	push    Gateway
 	logger  *slog.Logger
-	metrics metrics.Positions
+	metrics Metrics
+	tracer  trace.Tracer
 
 	queue  chan *job
 	active atomic.Int64
@@ -57,22 +60,20 @@ func New(
 	push Gateway,
 	logger *slog.Logger,
 	meter metric.Meter,
+	tracer trace.Tracer,
 ) (*Pool, error) {
 	p := &Pool{
 		cfg:     cfg,
 		repo:    repo,
 		push:    push,
 		logger:  logger,
+		tracer:  tracer,
 		queue:   make(chan *job, cfg.QueueSize),
 		pending: make(map[uuid.UUID]*job),
 		done:    make(chan struct{}),
 	}
 
-	var err error
-	p.metrics, err = metrics.NewPositions(meter, func() int64 { return int64(len(p.queue)) }, p.active.Load)
-	if err != nil {
-		return nil, err
-	}
+	p.metrics = NewMetrics(meter, func() int64 { return int64(len(p.queue)) }, p.active.Load)
 
 	return p, nil
 }
@@ -93,6 +94,7 @@ func (p *Pool) start(ctx context.Context, newTicker func() Ticker) {
 	p.mu.Unlock()
 
 	ticks := newTicker()
+	tracelog.WithTrace(ctx, p.logger).Info("positions pool started", "workers", p.cfg.Workers)
 	var workers sync.WaitGroup
 	for range p.cfg.Workers {
 		workers.Go(func() {
@@ -109,6 +111,7 @@ func (p *Pool) start(ctx context.Context, newTicker func() Ticker) {
 
 		stopWorkers()
 		stopScan()
+		tracelog.WithTrace(ctx, p.logger).Info("positions pool stopped")
 		close(p.done)
 	}()
 }
@@ -144,7 +147,6 @@ func (p *Pool) Stop(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		stopWorkers()
-		<-p.done
 		return ctx.Err()
 	}
 }
@@ -153,14 +155,17 @@ func (p *Pool) Cancel(id uuid.UUID) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	delete(p.pending, id)
+	if task := p.pending[id]; task != nil {
+		task.cancelled = true
+		delete(p.pending, id)
+	}
 	if p.receivedDuringScan != nil {
 		p.receivedDuringScan[id] = true
 	}
 }
 
 func (p *Pool) scan(ctx context.Context) {
-	ctx, span := otel.Tracer("positions").Start(ctx, "positions.scan")
+	ctx, span := p.tracer.Start(ctx, "positions scan")
 	defer span.End()
 
 	p.mu.Lock()
@@ -176,6 +181,9 @@ func (p *Pool) scan(ctx context.Context) {
 	trips, err := p.repo.FindStale(ctx, p.cfg.StaleAfter)
 	if err != nil {
 		if ctx.Err() == nil {
+			span.RecordError(err)
+			span.SetAttributes(semconv.ErrorType(err))
+			span.SetStatus(codes.Error, "find stale trips")
 			tracelog.WithTrace(ctx, p.logger).Error("find stale trips", "error", err)
 		}
 		return
@@ -191,10 +199,9 @@ func (p *Pool) scan(ctx context.Context) {
 			continue
 		}
 
-		p.metrics.Checks.Add(ctx, 1, resultLabel(result))
+		p.metrics.StaleTripChecks.Add(ctx, 1, metric.WithAttributes(resultKey.String(result)))
 
 		if result == resultDropped {
-			p.metrics.Requests.Add(ctx, 1, resultLabel(result))
 			tracelog.WithTrace(ctx, p.logger).Warn("position queue full", "trip_id", trip.ID)
 		}
 	}
@@ -228,9 +235,13 @@ func (p *Pool) process(ctx context.Context, task *job) {
 
 	p.mu.Lock()
 	pending := p.pending[id] == task
+	cancelled := task.cancelled
 	p.mu.Unlock()
 
 	if !pending {
+		if cancelled {
+			p.metrics.RequestResults.Add(ctx, 1, metric.WithAttributes(resultKey.String(resultCancelled)))
+		}
 		return
 	}
 
@@ -243,7 +254,6 @@ func (p *Pool) process(ctx context.Context, task *job) {
 	}()
 
 	if ctx.Err() != nil {
-		p.metrics.Requests.Add(ctx, 1, resultLabel(resultDropped))
 		return
 	}
 
@@ -251,7 +261,7 @@ func (p *Pool) process(ctx context.Context, task *job) {
 }
 
 func (p *Pool) sendRequest(ctx context.Context, task *job) {
-	ctx, span := otel.Tracer("positions").Start(ctx, "positions.request",
+	ctx, span := p.tracer.Start(ctx, "positions request",
 		trace.WithNewRoot(),
 		trace.WithLinks(trace.Link{SpanContext: task.scan}),
 	)
@@ -268,17 +278,20 @@ func (p *Pool) sendRequest(ctx context.Context, task *job) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = resultError
+			span.SetAttributes(semconv.ErrorTypeKey.String(errorTypePanic))
 			span.SetStatus(codes.Error, "position request panic")
 			tracelog.WithTrace(ctx, p.logger).Error("position request panic", "trip_id", task.trip.ID,
 				"panic", recovered, "stack", string(debug.Stack()))
 		}
-		p.metrics.Requests.Add(ctx, 1, resultLabel(result))
-		p.metrics.Duration.Record(ctx, time.Since(start).Seconds(), resultLabel(result))
+		p.metrics.RequestResults.Add(ctx, 1, metric.WithAttributes(resultKey.String(result)))
+		p.metrics.RequestDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(resultKey.String(result)))
 	}()
 
 	if err := p.push.RequestPosition(ctx, task.trip.ID, task.trip.DriverID); err != nil {
 		result = resultError
 		span.RecordError(err)
+		span.SetAttributes(semconv.ErrorType(err))
+		span.SetStatus(codes.Error, "position request failed")
 		tracelog.WithTrace(ctx, p.logger).Warn("position request failed", "trip_id", task.trip.ID, "error", err)
 	}
 }

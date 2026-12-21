@@ -18,7 +18,12 @@ func TestReadyUsesDatabasePing(t *testing.T) {
 		body   string
 	}{
 		{name: "DatabaseAvailable", status: http.StatusOK, body: `{"status":"ok"}`},
-		{name: "DatabaseUnavailable", err: errors.New("ping failed"), status: http.StatusServiceUnavailable, body: `{"status":"unavailable"}`},
+		{
+			name:   "DatabaseUnavailable",
+			err:    errors.New("ping failed"),
+			status: http.StatusServiceUnavailable,
+			body:   `{"status":"unavailable"}`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

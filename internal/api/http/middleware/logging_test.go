@@ -32,7 +32,7 @@ func TestLogging_LogInfo_Success(t *testing.T) {
 		mux := chi.NewRouter()
 
 		mux.Use(WrapResponseWriter)
-		mux.Use(Logging("trips-service", slog.New(slog.NewJSONHandler(&logs, nil))))
+		mux.Use(Logging(slog.New(slog.NewJSONHandler(&logs, nil)).With("service", "trips-service")))
 
 		mux.Post(PatternPath, func(w http.ResponseWriter, _ *http.Request) {
 			time.Sleep(duration)
@@ -65,7 +65,7 @@ func TestLogging_LogError_ServerError(t *testing.T) {
 		mux := chi.NewRouter()
 
 		mux.Use(WrapResponseWriter)
-		mux.Use(Logging("trips-service", slog.New(slog.NewJSONHandler(&logs, nil))))
+		mux.Use(Logging(slog.New(slog.NewJSONHandler(&logs, nil)).With("service", "trips-service")))
 
 		mux.Post(PatternPath, func(w http.ResponseWriter, _ *http.Request) {
 			time.Sleep(duration)
@@ -88,5 +88,4 @@ func TestLogging_LogError_ServerError(t *testing.T) {
 			DurationMs: duration.Milliseconds(),
 		}, record)
 	})
-
 }

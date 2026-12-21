@@ -1,93 +1,99 @@
 -include .env
 export
 
-.DEFAULT_GOAL := help
+.DEFAULT_GOAL=help
+
+.PHONY: help dev run infra check test
+.PHONY: migrate migrate-up migrate-down
+.PHONY: spec-lint generate
+.PHONY: test-unit test-db test-api test-integration test-kafka test-push generate-contracts generate-mocks
+.PHONY: format lint
+
+.NOTPARALLEL: dev generate
 
 MIGRATION_DIR := migrations
 OPENAPI_DIR := contracts/openapi
+COVERAGE_DIR := coverage
+DATABASE_URL_MIGRATION := $(DATABASE_URL)$(if $(findstring ?,$(DATABASE_URL)),&,?)options=-c%20lock_timeout%3D200ms
 PROTO_DIR := contracts/proto
-GEN_DIR := gen
-REDOCLY := @redocly/cli@2.82.0
+UNIT_PACKAGES = $(shell go list ./... | awk '!/\/internal\/tests\/integration(\/|$$)/')
 
-DB_TEST_PACKAGES := ./internal/core/infra/repository/tests/...
-COVERAGE_PACKAGES := ./internal/core/application/...,./internal/core/domain/...
+help: # Все команды
+	@awk 'BEGIN {FS = ":.*?# "} /^[a-zA-Z0-9_-]+:.*?# / \
+		{printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}' Makefile
 
-GOLANGCI_LINT := go tool golangci-lint
+dev: infra migrate-up generate run # Запускает k8s, применяет миграции, генерит код из спек, запускает сервер
 
-.PHONY: help all infra run migrate-up migrate-down migrate down-migrate
-.PHONY: generate openapi proto mocks spec-lint
-.PHONY: test test-unit test-db test-integration format lint
+check: lint spec-lint test # Проверка перед коммитом
 
-help: ## Показать команды проекта
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "%-20s %s\n", $$1, $$2}' $(firstword $(MAKEFILE_LIST))
+test: test-unit test-integration # Запуск всех тестов
 
-all: ## Поднять окружение, применить миграции, сгенерировать код и запустить сервис
-	$(MAKE) infra
-	$(MAKE) migrate-up
-	$(MAKE) generate
-	$(MAKE) run
+run: # Запуск сервера
+	go run ./cmd/service/
 
-infra: ## Поднять окружение курса и записать адреса зависимостей в .env
-	tripgoctl cluster start
-	tripgoctl environment start
-	tripgoctl connect
+infra: # Сборка и запуск k8s
+	@tripgoctl cluster start
+	@tripgoctl environment start
+	@tripgoctl connect
 
-run: ## Запустить Trip Service
-	go run ./cmd/service
+migrate: migrate-up # Применение миграций
 
-migrate-up: ## Применить ожидающие миграции PostgreSQL
-	go tool goose -dir "$(MIGRATION_DIR)" postgres "$(DATABASE_URL)" up
+migrate-up: # Применение миграций
+	@test -n "$$DATABASE_URL" || { echo "DATABASE_URL не задана" >&2; exit 1; }
+	@go tool goose -dir "$(MIGRATION_DIR)" postgres "$(DATABASE_URL_MIGRATION)"  up
 
-migrate-down: ## Откатить последнюю миграцию PostgreSQL
-	go tool goose -dir "$(MIGRATION_DIR)" postgres "$(DATABASE_URL)" down
+migrate-down: # Откатывает последнюю миграцию
+	@test -n "$$DATABASE_URL" || { echo "DATABASE_URL не задана" >&2; exit 1; }
+	@go tool goose -dir "$(MIGRATION_DIR)" postgres "$(DATABASE_URL_MIGRATION)" down
 
-migrate: migrate-up
-down-migrate: migrate-down
+spec-lint: # Линтинг всех спек (клиенты и апи). Нужен NodeJs и npm
+	buf lint $(PROTO_DIR)
+	npx --yes @redocly/cli@2.82.0 --config $(OPENAPI_DIR)/redocly.yaml lint
 
-generate: openapi proto ## Сгенерировать OpenAPI, protobuf и тестовые моки
-	$(MAKE) mocks
+generate: generate-contracts generate-mocks # Генерация контрактов и моков
 
-openapi: ## Сгенерировать Go-код по HTTP-контрактам Trip Service и Push Service
-	@mkdir -p $(GEN_DIR)/tripapi $(GEN_DIR)/pushapi
-	go tool oapi-codegen --config $(OPENAPI_DIR)/trip.codegen.yaml $(OPENAPI_DIR)/trip.openapi.yaml
-	go tool oapi-codegen --config $(OPENAPI_DIR)/push.codegen.yaml $(OPENAPI_DIR)/push.openapi.yaml
+generate-contracts: # Генерация Go-кода из OpenAPI и proto
+	@mkdir -p gen/openapi/trip/v1 gen/openapi/push/v1
+	@go tool oapi-codegen --config $(OPENAPI_DIR)/trip/v1/codegen.yaml $(OPENAPI_DIR)/trip/v1/openapi.yaml
+	@go tool oapi-codegen --config $(OPENAPI_DIR)/push/v1/codegen.yaml $(OPENAPI_DIR)/push/v1/openapi.yaml
+	@buf lint $(PROTO_DIR)
+	@buf generate $(PROTO_DIR) --template $(PROTO_DIR)/buf.gen.yaml
 
-proto: ## Сгенерировать Go-код по protobuf-контрактам
-	@mkdir -p $(GEN_DIR)
-	@tools=$$(mktemp -d); trap 'rm -rf "$$tools"' EXIT; \
-		go build -o "$$tools/" google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc && \
-		PATH="$$tools:$$PATH" protoc -I $(PROTO_DIR) \
-			--go_out=$(GEN_DIR) --go_opt=paths=source_relative \
-			--go-grpc_out=$(GEN_DIR) --go-grpc_opt=paths=source_relative \
-			$(PROTO_DIR)/trip/v1/trip_service.proto $(PROTO_DIR)/push/v1/push.proto
+generate-mocks: # Генерация моков
+	@go generate ./internal/...
 
-mocks: ## Обновить тестовые моки через go generate
-	go generate ./...
+test-unit: # Unit тесты
+	$(call run_tests,unit,,$(UNIT_PACKAGES))
 
-spec-lint: ## Проверить оба OpenAPI-контракта через Redocly CLI
-	npx --yes $(REDOCLY) --config $(OPENAPI_DIR)/redocly.yaml lint
+test-integration: # Все интеграционные тесты
+	$(call run_tests,integration,-timeout 5m,./internal/tests/integration/...)
 
-test test-unit:
-	@packages=./...; \
-		if [ "$@" = test-unit ]; then \
-			packages=$$(go list ./...) || exit $$?; \
-			packages=$$(printf '%s\n' "$$packages" | awk '$$0 !~ /\/internal\/core\/infra\/repository\/tests(\/|$$)/'); \
-		fi; \
-		profile=$$(mktemp) && trap 'rm -f "$$profile"' EXIT && \
-		go test -count=1 -race -coverpkg="$(COVERAGE_PACKAGES)" -coverprofile="$$profile" $$packages && \
-		go tool cover -func="$$profile" | tail -n 1
+test-db: # Интеграционные тесты бд
+	$(call run_tests,db,-timeout 5m,./internal/tests/integration/repository/...)
 
-test: ## Запустить все тесты с детектором гонок и покрытием
-test-unit: ## Запустить юнит-тесты с детектором гонок и покрытием
+test-api: # Интеграционные тесты api
+	$(call run_tests,api,-timeout 5m,./internal/tests/integration/api/...)
 
-test-db: ## Запустить интеграционные тесты PostgreSQL
-	go test -count=1 -shuffle=on -race -timeout 5m -skip '^TestKafka' $(DB_TEST_PACKAGES)
+test-kafka: # Интеграционные тесты Kafka
+	$(call run_tests,kafka,-timeout 5m,./internal/tests/integration/kafka/...)
 
-test-integration: ## Запустить интеграционные тесты PostgreSQL и Redpanda
-	go test -count=1 -shuffle=on -race -timeout 10m $(DB_TEST_PACKAGES)
+test-push: # Интеграционные тесты Push gRPC
+	$(call run_tests,push,-timeout 5m,./internal/tests/integration/push/...)
 
-format: ## Отформатировать Go-код
-	$(GOLANGCI_LINT) fmt ./...
+# $(1) - название папки в COVERAGE_DIR
+# $(2) - дополнительные флаги запуска
+# $(3) - сканируемые пакеты
+define run_tests
+	@mkdir -p $(COVERAGE_DIR)/$(1)
+	@go test -race -count=1 -shuffle=on $(2) \
+		-coverprofile=$(COVERAGE_DIR)/$(1)/profile.out \
+		-coverpkg=./... \
+		$(3)
+	@go tool cover -html=$(COVERAGE_DIR)/$(1)/profile.out -o $(COVERAGE_DIR)/$(1)/index.html
+endef
 
-lint: ## Проверить Go-код линтером
-	$(GOLANGCI_LINT) run ./...
+format: # Форматирование
+	go tool golangci-lint fmt ./...
+
+lint: # Линтинг
+	go tool golangci-lint run ./...

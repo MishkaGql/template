@@ -60,19 +60,18 @@ func run(cfg *config.Config) error {
 	pollCtx, stopPolling := context.WithCancel(ctx)
 	defer stopPolling()
 
-	workCtx, stopWork := context.WithCancel(ctx)
-	defer stopWork()
-
 	consumerDone := make(chan struct{})
+	serveErrors := make(chan error, 3)
 
 	go func() {
 		defer close(consumerDone)
-		c.Consumer.Run(pollCtx, workCtx)
+		if err := c.Consumer.Run(pollCtx); err != nil {
+			serveErrors <- fmt.Errorf("consume Kafka: %w", err)
+		}
 	}()
 
 	c.Positions.Start(ctx)
 
-	serveErrors := make(chan error, 2)
 	go func() {
 		slog.Info("HTTP server started", "addr", httpListener.Addr().String())
 		if err := httpServer.Serve(httpListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -89,15 +88,21 @@ func run(cfg *config.Config) error {
 
 	var serveErr error
 	select {
-		case <-notifyCtx.Done():
-			slog.Info("server received shutdown signal")
-		case serveErr = <-serveErrors:
+	case <-notifyCtx.Done():
+		slog.Info("server received shutdown signal")
+	case serveErr = <-serveErrors:
 	}
 	stop()
 	stopPolling()
 
 	shutdownCtx, cancel := context.WithTimeout(ctx, cfg.ShutdownTimeout)
 	defer cancel()
+	deadline, _ := shutdownCtx.Deadline()
+	forceShutdown := time.AfterFunc(time.Until(deadline), func() {
+		slog.Error("shutdown deadline exceeded, forcing exit")
+		os.Exit(1)
+	})
+	defer forceShutdown.Stop()
 
 	var httpErr, grpcErr, consumerErr error
 	var stopping sync.WaitGroup
@@ -115,8 +120,6 @@ func run(cfg *config.Config) error {
 		select {
 		case <-consumerDone:
 		case <-shutdownCtx.Done():
-			stopWork()
-			<-consumerDone
 			consumerErr = fmt.Errorf("drain Kafka consumer: %w", shutdownCtx.Err())
 		}
 	})
@@ -128,11 +131,11 @@ func run(cfg *config.Config) error {
 	}
 
 	return errors.Join(serveErr, httpErr, grpcErr, consumerErr, poolErr,
-		closeContainer(ctx, c, cfg.ShutdownCloseTimeout))
+		closeContainer(shutdownCtx, c, cfg.ShutdownCloseTimeout))
 }
 
 func closeContainer(ctx context.Context, c *container.Container, timeout time.Duration) error {
-	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	closeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := c.Close(closeCtx); err != nil {
 		return fmt.Errorf("close container: %w", err)

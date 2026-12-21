@@ -7,13 +7,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func WithTrace(ctx context.Context, logger *slog.Logger) *slog.Logger {
+func WithTrace(ctx context.Context, log *slog.Logger) *slog.Logger {
 	spanCtx := trace.SpanContextFromContext(ctx)
 	if !spanCtx.IsValid() {
-		return logger
+		return log.With("trace_id", "", "span_id", "")
 	}
 
-	return logger.With(
+	return log.With(
 		slog.String("trace_id", spanCtx.TraceID().String()),
 		slog.String("span_id", spanCtx.SpanID().String()),
 	)

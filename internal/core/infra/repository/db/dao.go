@@ -9,8 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DBTX объединяет pool и tx.
-type DBTX interface {
+type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
@@ -57,7 +56,7 @@ func (d *DAO) Exec(ctx context.Context, sql string, args ...any) (pgconn.Command
 	return d.querier(ctx).Exec(ctx, sql, args...)
 }
 
-func (d *DAO) querier(ctx context.Context) DBTX {
+func (d *DAO) querier(ctx context.Context) querier {
 	if tx, ok := GetTx(ctx); ok {
 		return tx
 	}

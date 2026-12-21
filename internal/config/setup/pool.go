@@ -7,11 +7,19 @@ import (
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric"
+	metricembedded "go.opentelemetry.io/otel/metric/embedded"
+	"go.opentelemetry.io/otel/trace"
+	traceembedded "go.opentelemetry.io/otel/trace/embedded"
 
 	"github.com/MishkaGql/template/internal/config"
 )
 
-func OpenDB(ctx context.Context, cfg config.DBConfig, mp metric.MeterProvider) (*pgxpool.Pool, func(context.Context) error, error) {
+func NewPool(
+	ctx context.Context,
+	cfg config.DBConfig,
+	meter metric.Meter,
+	tracer trace.Tracer,
+) (*pgxpool.Pool, func(context.Context) error, error) {
 	poolCfg, err := pgxpool.ParseConfig(cfg.URL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parse db url: %w", err)
@@ -25,7 +33,11 @@ func OpenDB(ctx context.Context, cfg config.DBConfig, mp metric.MeterProvider) (
 	poolCfg.PingTimeout = cfg.PingTimeout
 	poolCfg.HealthCheckPeriod = cfg.HealthCheckPeriod
 
-	poolCfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithMeterProvider(mp))
+	providers := poolTelemetry{meter: meter, tracer: tracer}
+	poolCfg.ConnConfig.Tracer = otelpgx.NewTracer(
+		otelpgx.WithMeterProvider(providers),
+		otelpgx.WithTracerProvider(providers),
+	)
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
@@ -43,3 +55,15 @@ func OpenDB(ctx context.Context, cfg config.DBConfig, mp metric.MeterProvider) (
 	}
 	return pool, ping, nil
 }
+
+// poolTelemetry supplies the application's scope when otelpgx requests its own.
+type poolTelemetry struct {
+	metricembedded.MeterProvider
+	traceembedded.TracerProvider
+	meter  metric.Meter
+	tracer trace.Tracer
+}
+
+func (p poolTelemetry) Meter(string, ...metric.MeterOption) metric.Meter { return p.meter }
+
+func (p poolTelemetry) Tracer(string, ...trace.TracerOption) trace.Tracer { return p.tracer }

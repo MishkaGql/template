@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/MishkaGql/template/internal/core/errs"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
-	tripv1 "github.com/MishkaGql/template/gen/openapi/trip/v1"
+	"github.com/MishkaGql/template/gen/openapi/trip/v1"
+	"github.com/MishkaGql/template/internal/core/errs"
 )
 
 func TestRecover_Problem_Panic(t *testing.T) {

@@ -43,77 +43,77 @@ func (m *MockService) EXPECT() *MockServiceMockRecorder {
 	return m.recorder
 }
 
-// Create mocks base method.
-func (m *MockService) Create(ctx context.Context, input trip.Input) (*trip0.Trip, error) {
+// CreatePosition mocks base method.
+func (m *MockService) CreatePosition(ctx context.Context, id uuid.UUID, input trip.PositionInput) (*trip0.Position, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Create", ctx, input)
-	ret0, _ := ret[0].(*trip0.Trip)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// Create indicates an expected call of Create.
-func (mr *MockServiceMockRecorder) Create(ctx, input any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockService)(nil).Create), ctx, input)
-}
-
-// CreateTripPosition mocks base method.
-func (m *MockService) CreateTripPosition(ctx context.Context, id uuid.UUID, input trip.PositionInput) (*trip0.Position, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreateTripPosition", ctx, id, input)
+	ret := m.ctrl.Call(m, "CreatePosition", ctx, id, input)
 	ret0, _ := ret[0].(*trip0.Position)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// CreateTripPosition indicates an expected call of CreateTripPosition.
-func (mr *MockServiceMockRecorder) CreateTripPosition(ctx, id, input any) *gomock.Call {
+// CreatePosition indicates an expected call of CreatePosition.
+func (mr *MockServiceMockRecorder) CreatePosition(ctx, id, input any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateTripPosition", reflect.TypeOf((*MockService)(nil).CreateTripPosition), ctx, id, input)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePosition", reflect.TypeOf((*MockService)(nil).CreatePosition), ctx, id, input)
 }
 
-// Finish mocks base method.
-func (m *MockService) Finish(ctx context.Context, id uuid.UUID) (*trip0.Trip, error) {
+// CreateTrip mocks base method.
+func (m *MockService) CreateTrip(ctx context.Context, input trip.Input) (*trip0.Trip, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Finish", ctx, id)
+	ret := m.ctrl.Call(m, "CreateTrip", ctx, input)
 	ret0, _ := ret[0].(*trip0.Trip)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// Finish indicates an expected call of Finish.
-func (mr *MockServiceMockRecorder) Finish(ctx, id any) *gomock.Call {
+// CreateTrip indicates an expected call of CreateTrip.
+func (mr *MockServiceMockRecorder) CreateTrip(ctx, input any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Finish", reflect.TypeOf((*MockService)(nil).Finish), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateTrip", reflect.TypeOf((*MockService)(nil).CreateTrip), ctx, input)
 }
 
-// Get mocks base method.
-func (m *MockService) Get(ctx context.Context, id uuid.UUID) (*trip0.Trip, error) {
+// FinishTrip mocks base method.
+func (m *MockService) FinishTrip(ctx context.Context, id uuid.UUID) (*trip0.Trip, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Get", ctx, id)
+	ret := m.ctrl.Call(m, "FinishTrip", ctx, id)
 	ret0, _ := ret[0].(*trip0.Trip)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// Get indicates an expected call of Get.
-func (mr *MockServiceMockRecorder) Get(ctx, id any) *gomock.Call {
+// FinishTrip indicates an expected call of FinishTrip.
+func (mr *MockServiceMockRecorder) FinishTrip(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockService)(nil).Get), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FinishTrip", reflect.TypeOf((*MockService)(nil).FinishTrip), ctx, id)
 }
 
-// ListTripPositions mocks base method.
-func (m *MockService) ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip0.Position, error) {
+// GetTrip mocks base method.
+func (m *MockService) GetTrip(ctx context.Context, id uuid.UUID) (*trip0.Trip, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListTripPositions", ctx, id)
+	ret := m.ctrl.Call(m, "GetTrip", ctx, id)
+	ret0, _ := ret[0].(*trip0.Trip)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetTrip indicates an expected call of GetTrip.
+func (mr *MockServiceMockRecorder) GetTrip(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTrip", reflect.TypeOf((*MockService)(nil).GetTrip), ctx, id)
+}
+
+// ListPositions mocks base method.
+func (m *MockService) ListPositions(ctx context.Context, id uuid.UUID) ([]trip0.Position, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListPositions", ctx, id)
 	ret0, _ := ret[0].([]trip0.Position)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ListTripPositions indicates an expected call of ListTripPositions.
-func (mr *MockServiceMockRecorder) ListTripPositions(ctx, id any) *gomock.Call {
+// ListPositions indicates an expected call of ListPositions.
+func (mr *MockServiceMockRecorder) ListPositions(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListTripPositions", reflect.TypeOf((*MockService)(nil).ListTripPositions), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPositions", reflect.TypeOf((*MockService)(nil).ListPositions), ctx, id)
 }

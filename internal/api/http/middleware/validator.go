@@ -8,7 +8,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/routers"
-	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/MishkaGql/template/internal/api/http/httpjson"
 	"github.com/MishkaGql/template/internal/core/errs"

@@ -1,0 +1,179 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  MIGRATION_DIR: migrations
+  OPENAPI_DIR: contracts/openapi
+  PROTO_DIR: contracts/proto
+
+dotenv: [.env]
+
+tasks:
+  # Development
+
+  default: task --list
+
+  local:
+    desc: Подготовка локального окружения и запуск сервера
+    cmds:
+      - task: infra
+      - task: migrate:up
+      - task: generate
+      - task: run
+
+  run:
+    desc: Запуск сервера
+    cmd: go run ./cmd/service
+
+  # Infrastructure
+
+  infra:
+    desc: Запуск Kubernetes и локального окружения
+    cmds:
+      - tripgoctl cluster start
+      - tripgoctl environment start
+      - tripgoctl connect
+
+  # Database
+
+  migrate:up:
+    desc: Применение миграций
+    preconditions:
+      - sh: test -n "$DATABASE_URL"
+        msg: DATABASE_URL не задана
+    cmd: |
+      case "$DATABASE_URL" in *\?*) sep='&' ;; *) sep='?' ;; esac
+      go tool goose -dir {{.MIGRATION_DIR}} postgres "${DATABASE_URL}${sep}options=-c%20lock_timeout%3D200ms" up
+
+  migrate:down:
+    desc: Откат последней миграции
+    preconditions:
+      - sh: test -n "$DATABASE_URL"
+        msg: DATABASE_URL не задана
+    cmd: |
+      case "$DATABASE_URL" in *\?*) sep='&' ;; *) sep='?' ;; esac
+      go tool goose -dir {{.MIGRATION_DIR}} postgres "${DATABASE_URL}${sep}options=-c%20lock_timeout%3D200ms" down
+
+  # Contracts
+
+  generate:
+    desc: Генерация контрактов и моков
+    cmds:
+      - task: spec
+      - task: mocks
+
+  mocks:
+    desc: Генерация моков
+    cmd: go generate ./internal/...
+
+  spec:
+    desc: Линтинг контрактов и генерация кода из OpenAPI И Proto
+    deps: [openapi, proto]
+
+  openapi:
+    desc: Линтинг и генерация кода из OpenAPI-схемы
+    vars:
+      TRIP_DIR: '{{.OPENAPI_DIR}}/trip/v1'
+      PUSH_DIR: '{{.OPENAPI_DIR}}/push/v1'
+    cmds:
+      - docker run --rm -v "{{.ROOT_DIR}}:/spec:ro" redocly/cli check-config --config {{.OPENAPI_DIR}}/redocly.yaml
+      - docker run --rm -v "{{.ROOT_DIR}}:/spec:ro" redocly/cli lint --config {{.OPENAPI_DIR}}/redocly.yaml
+      - go tool oapi-codegen --config {{.TRIP_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
+      - go tool oapi-codegen --config {{.PUSH_DIR}}/codegen.yaml {{.PUSH_DIR}}/openapi.yaml
+
+  proto:
+    desc: Линтинг Protobuf и генерация кода
+    cmds:
+      - buf lint {{.PROTO_DIR}}
+      - buf generate {{.PROTO_DIR}} --template {{.PROTO_DIR}}/buf.gen.yaml
+
+  # Code quality
+
+  format:
+    desc: Форматирование Go и Protobuf
+    cmds:
+      - go tool golangci-lint fmt ./...
+      - buf format {{.PROTO_DIR}} -w
+
+  lint:
+    desc: Линтинг Go-кода
+    cmd: go tool golangci-lint run ./...
+
+  # Testing
+
+  test:
+    desc: Запуск всех тестов
+    deps: [test:unit, test:integration]
+
+  test:unit:
+    desc: Unit-тесты
+    vars:
+      UNIT_PACKAGES:
+        sh: >-
+          go list ./... | awk '!/\/internal\/tests\/integration(\/|$)/ { printf "%s ", $0 }'
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/unit
+          PACKAGES: '{{.UNIT_PACKAGES}}'
+
+  test:db:
+    desc: Интеграционные тесты БД
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/db
+          PACKAGES: ./internal/tests/integration/repository/...
+          FLAGS: -timeout 5m
+
+  test:api:
+    desc: Интеграционные тесты API
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/api
+          PACKAGES: ./internal/tests/integration/api/...
+          FLAGS: -timeout 5m
+
+  test:integration:
+    desc: Все интеграционные тесты
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/integration
+          PACKAGES: ./internal/tests/integration/...
+          FLAGS: -timeout 5m
+
+  test:kafka:
+    desc: Интеграционные тесты Kafka
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/kafka
+          PACKAGES: ./internal/tests/integration/kafka/...
+          FLAGS: -timeout 5m
+
+  test:push:
+    desc: Интеграционные тесты Push gRPC
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/push
+          PACKAGES: ./internal/tests/integration/push/...
+          FLAGS: -timeout 5m
+
+  # Internal tasks
+
+  run-tests:
+    internal: true
+    requires:
+      vars: [PROFILE_DIR, PACKAGES]
+    cmds:
+      - mkdir -p {{.PROFILE_DIR}}
+      - >-
+        go test -race -count=1 -shuffle=on {{.FLAGS}}
+        -coverprofile={{.PROFILE_DIR}}/profile.out
+        -coverpkg=./internal/api/...,./internal/core/...
+        {{.PACKAGES}}
+      - go tool cover -html={{.PROFILE_DIR}}/profile.out -o {{.PROFILE_DIR}}/profile.html

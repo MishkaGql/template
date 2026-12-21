@@ -15,6 +15,7 @@ type DBConfig struct {
 	MaxConnLifetime   time.Duration `env:"DATABASE_MAX_CONN_LIFETIME" validate:"required,gt=0"`
 	ConnectTimeout    time.Duration `env:"DATABASE_CONNECT_TIMEOUT" validate:"required,gt=0"`
 	QueryTimeout      time.Duration `env:"DATABASE_QUERY_TIMEOUT" validate:"required,gt=0"`
+	TxTimeout         time.Duration `env:"DATABASE_TX_TIMEOUT" envDefault:"10s" validate:"gt=0"`
 	Jitter            time.Duration `env:"DATABASE_CONNECTIONS_JITTER" validate:"required,gte=0"`
 	PingTimeout       time.Duration `env:"DATABASE_PING_TIMEOUT" validate:"required,gte=0"`
 	HealthCheckPeriod time.Duration `env:"DATABASE_HEALTHCHECK_PERIOD" validate:"required,gt=0"`
@@ -22,10 +23,10 @@ type DBConfig struct {
 
 type HTTPConfig struct {
 	Addr              string        `env:"HTTP_ADDR" validate:"required"`
-	ReadHeaderTimeout time.Duration `env:"HTTP_READ_HEADER_TIMEOUT" validate:"required"`
-	ReadTimeout       time.Duration `env:"HTTP_READ_TIMEOUT" validate:"required"`
-	WriteTimeout      time.Duration `env:"HTTP_WRITE_TIMEOUT" validate:"required"`
-	IdleTimeout       time.Duration `env:"HTTP_IDLE_TIMEOUT" validate:"required"`
+	ReadHeaderTimeout time.Duration `env:"HTTP_READ_HEADER_TIMEOUT" validate:"required,gt=0"`
+	ReadTimeout       time.Duration `env:"HTTP_READ_TIMEOUT" validate:"required,gt=0"`
+	WriteTimeout      time.Duration `env:"HTTP_WRITE_TIMEOUT" validate:"required,gt=0"`
+	IdleTimeout       time.Duration `env:"HTTP_IDLE_TIMEOUT" validate:"required,gt=0"`
 }
 
 type PositionConfig struct {
@@ -38,24 +39,24 @@ type PositionConfig struct {
 }
 
 type BrokerConfig struct {
-	Brokers        []string      `env:"BROKER_BROKERS" validate:"required,min=1,dive,required"`
-	EventsTopic    string        `env:"TRIP_EVENTS_TOPIC" envDefault:"trip.events.v1" validate:"required"`
-	CommandsTopic  string        `env:"TRIP_COMMANDS_TOPIC" envDefault:"trip.commands.v1" validate:"required"`
-	DLQTopic       string        `env:"TRIP_COMMANDS_DLQ_TOPIC" envDefault:"trip.commands.v1.dlq" validate:"required,nefield=CommandsTopic"`
-	Group          string        `env:"CONSUMER_GROUP" envDefault:"trip-service" validate:"required"`
-	Timeout        time.Duration `env:"BROKER_REQUEST_TIMEOUT" envDefault:"2s" validate:"gt=0"`
-	CommandTimeout time.Duration `env:"TRIP_COMMAND_TIMEOUT" envDefault:"5s" validate:"gt=0"`
+	Brokers               []string      `env:"BROKER_BROKERS" validate:"required,min=1,dive,required"`
+	TripEventsTopic       string        `env:"TRIP_EVENTS_TOPIC" validate:"required"`
+	TripCommandsTopic     string        `env:"TRIP_COMMANDS_TOPIC" validate:"required"`
+	TripDLQTopic          string        `env:"TRIP_COMMANDS_DLQ_TOPIC" validate:"required"`
+	CommandsGroup         string        `env:"CONSUMER_GROUP" validate:"required"`
+	RecordDeliveryTimeout time.Duration `env:"BROKER_REQUEST_TIMEOUT" envDefault:"2s" validate:"gt=0"`
+	CommandTimeout        time.Duration `env:"TRIP_COMMAND_TIMEOUT" envDefault:"5s" validate:"gt=0"`
 }
 
 type Config struct {
-	Positions            PositionConfig
-	Broker               BrokerConfig
-	DB                   DBConfig      `validate:"required"`
-	HTTP                 HTTPConfig    `validate:"required"`
-	GRPCAddr             string        `env:"GRPC_ADDR" envDefault:":9091" validate:"required"`
-	LogLevel             string        `env:"LOG_LEVEL" validate:"required,oneof=debug warn info error"`
-	ShutdownTimeout      time.Duration `env:"SHUTDOWN_TIMEOUT" validate:"required,gt=0"`
-	ShutdownCloseTimeout time.Duration `env:"SHUTDOWN_CLOSE_TIMEOUT" envDefault:"3s" validate:"gt=0"`
+	Positions            PositionConfig `validate:"required"`
+	Broker               BrokerConfig   `validate:"required"`
+	DB                   DBConfig       `validate:"required"`
+	HTTP                 HTTPConfig     `validate:"required"`
+	GRPCAddr             string         `env:"GRPC_ADDR" envDefault:":9091" validate:"required"`
+	LogLevel             string         `env:"LOG_LEVEL" validate:"required,oneof=debug warn info error"`
+	ShutdownTimeout      time.Duration  `env:"SHUTDOWN_TIMEOUT" validate:"required,gt=0"`
+	ShutdownCloseTimeout time.Duration  `env:"SHUTDOWN_CLOSE_TIMEOUT" envDefault:"3s" validate:"gt=0"`
 }
 
 func MustLoad(validate *validator.Validate) *Config {

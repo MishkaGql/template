@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	nooptrace "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/goleak"
 	"go.uber.org/mock/gomock"
 
@@ -47,7 +48,7 @@ func TestScan_DuplicateDroppedAndCancelled(t *testing.T) {
 		f.pool.Cancel(queued.ID)
 		close(release)
 		require.NoError(t, f.pool.Stop(t.Context()))
-		require.Equal(t, map[string]int64{"success": 1, "dropped": 1}, f.counters(t, "tripgo.position_requests"))
+		require.Equal(t, map[string]int64{resultSuccess: 1, "cancelled": 1}, f.counters(t, "tripgo.position_requests"))
 	})
 }
 
@@ -75,7 +76,7 @@ func TestStop_DrainsQueueWithFixedWorkerCount(t *testing.T) {
 		synctest.Wait()
 		close(release)
 		require.NoError(t, <-done)
-		require.Equal(t, map[string]int64{"success": 8}, f.counters(t, "tripgo.position_requests"))
+		require.Equal(t, map[string]int64{resultSuccess: 8}, f.counters(t, "tripgo.position_requests"))
 	})
 }
 
@@ -92,7 +93,7 @@ func TestWorker_ContinuesAfterPushError(t *testing.T) {
 
 		f.scanTrips(first, next)
 		require.NoError(t, f.pool.Stop(t.Context()))
-		require.Equal(t, map[string]int64{"error": 1, "success": 1}, f.counters(t, "tripgo.position_requests"))
+		require.Equal(t, map[string]int64{"error": 1, resultSuccess: 1}, f.counters(t, "tripgo.position_requests"))
 	})
 }
 
@@ -112,14 +113,14 @@ func TestWorker_ContinuesAfterPanic(t *testing.T) {
 		f.scanTrips(first)
 		require.NoError(t, f.pool.Stop(t.Context()))
 		require.Zero(t, f.pool.active.Load())
-		require.Equal(t, map[string]int64{"error": 1, "success": 2}, f.counters(t, "tripgo.position_requests"))
+		require.Equal(t, map[string]int64{"error": 1, resultSuccess: 2}, f.counters(t, "tripgo.position_requests"))
 	})
 }
 
 func TestLifecycle_StopBeforeStartAndRepeatedStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pool, err := New(config.PositionConfig{Workers: 1, QueueSize: 1, CheckInterval: time.Hour},
-			nil, nil, slog.New(slog.DiscardHandler), noop.NewMeterProvider().Meter("test"))
+			nil, nil, slog.New(slog.DiscardHandler), noop.NewMeterProvider().Meter("test"), nooptrace.NewTracerProvider().Tracer("test"))
 		require.NoError(t, err)
 		require.NoError(t, pool.Stop(t.Context()))
 
@@ -205,7 +206,7 @@ func startPool(t *testing.T, workers, size int) fixture {
 		StaleAfter:     time.Minute,
 		RequestTimeout: time.Hour,
 	}
-	p, err := New(cfg, repo, push, slog.New(slog.DiscardHandler), meter)
+	p, err := New(cfg, repo, push, slog.New(slog.DiscardHandler), meter, nooptrace.NewTracerProvider().Tracer("test"))
 	require.NoError(t, err)
 
 	ticks := make(chan time.Time)
