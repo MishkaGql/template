@@ -7,6 +7,10 @@ vars:
   OPENAPI_DIR: contracts/openapi
   PROTO_DIR: contracts/proto
 
+  SQLFLUFF: sqlfluff/sqlfluff:4.6.1
+  SQUAWK: ghcr.io/sbdchd/squawk:2.75.0
+  REDOCLY: redocly/cli
+
 dotenv: [.env]
 
 tasks:
@@ -40,66 +44,105 @@ tasks:
   migrate:up:
     desc: Применение миграций
     preconditions:
-      - sh: test -n "$DATABASE_URL"
-        msg: DATABASE_URL не задана
-    cmd: |
-      case "$DATABASE_URL" in *\?*) sep='&' ;; *) sep='?' ;; esac
-      go tool goose -dir {{.MIGRATION_DIR}} postgres "${DATABASE_URL}${sep}options=-c%20lock_timeout%3D200ms" up
+      - sh: '[ -n "$DATABASE_URL" ]'
+        msg: "DATABASE_URL не задан"
+    cmd: PGOPTIONS="-c lock_timeout=200ms" go tool goose -dir {{.MIGRATION_DIR}} postgres "$DATABASE_URL" up
 
   migrate:down:
     desc: Откат последней миграции
     preconditions:
-      - sh: test -n "$DATABASE_URL"
-        msg: DATABASE_URL не задана
-    cmd: |
-      case "$DATABASE_URL" in *\?*) sep='&' ;; *) sep='?' ;; esac
-      go tool goose -dir {{.MIGRATION_DIR}} postgres "${DATABASE_URL}${sep}options=-c%20lock_timeout%3D200ms" down
+      - sh: '[ -n "$DATABASE_URL" ]'
+        msg: "DATABASE_URL не задан"
+    cmd: PGOPTIONS="-c lock_timeout=200ms" go tool goose -dir {{.MIGRATION_DIR}} postgres "$DATABASE_URL" down
 
   # Contracts
 
+  spec:
+    desc: Генерация кода из OpenAPI и Protobuf
+    deps: [openapi, proto]
+
   generate:
     desc: Генерация контрактов и моков
-    cmds:
-      - task: spec
-      - task: mocks
+    deps: [spec, mocks]
 
   mocks:
     desc: Генерация моков
     cmd: go generate ./internal/...
 
-  spec:
-    desc: Линтинг контрактов и генерация кода из OpenAPI И Proto
-    deps: [openapi, proto]
-
   openapi:
-    desc: Линтинг и генерация кода из OpenAPI-схемы
+    desc: Генерация кода из OpenAPI
     vars:
       TRIP_DIR: '{{.OPENAPI_DIR}}/trip/v1'
       PUSH_DIR: '{{.OPENAPI_DIR}}/push/v1'
     cmds:
-      - docker run --rm -v "{{.ROOT_DIR}}:/spec:ro" redocly/cli check-config --config {{.OPENAPI_DIR}}/redocly.yaml
-      - docker run --rm -v "{{.ROOT_DIR}}:/spec:ro" redocly/cli lint --config {{.OPENAPI_DIR}}/redocly.yaml
       - go tool oapi-codegen --config {{.TRIP_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
       - go tool oapi-codegen --config {{.PUSH_DIR}}/codegen.yaml {{.PUSH_DIR}}/openapi.yaml
 
   proto:
-    desc: Линтинг Protobuf и генерация кода
-    cmds:
-      - buf lint {{.PROTO_DIR}}
-      - buf generate {{.PROTO_DIR}} --template {{.PROTO_DIR}}/buf.gen.yaml
+    desc: Генерация кода из Protobuf
+    cmd: buf generate {{.PROTO_DIR}} --template {{.PROTO_DIR}}/buf.gen.yaml
 
   # Code quality
 
-  format:
-    desc: Форматирование Go и Protobuf
-    cmds:
-      - go tool golangci-lint fmt ./...
-      - buf format {{.PROTO_DIR}} -w
-
   lint:
-    desc: Линтинг Go-кода
+    desc: Запуск всех линтеров
+    deps: [go:lint, sql:lint, spec:lint]
+
+  go:lint:
+    desc: Линтинг Go
     cmd: go tool golangci-lint run ./...
 
+  sql:lint:
+    desc: Линтинг SQL
+    cmds:
+      - docker run --rm -v "{{.ROOT_DIR}}:/sql:ro" -w /sql {{.SQLFLUFF}} lint {{.MIGRATION_DIR}}
+      - docker run --rm -v "{{.ROOT_DIR}}:/data:ro" -w /data {{.SQUAWK}} {{.MIGRATION_DIR}}
+
+  spec:lint:
+    desc: Линтинг контрактов
+    deps: [openapi:lint, proto:lint]
+  
+  format:
+    desc: Форматирование исходного кода
+    deps: [go:format, sql:format, proto:format]
+
+  go:format:
+    desc: Форматирование Go
+    cmd: go tool golangci-lint fmt ./...
+
+  sql:format:
+    desc: Форматирование SQL
+    cmd: >-
+      docker run --rm
+      -v "{{.ROOT_DIR}}:/sql"
+      -w /sql
+      {{.SQLFLUFF}}
+      format {{.MIGRATION_DIR}}
+
+  proto:format:
+    desc: Форматирование Protobuf
+    cmd: buf format {{.PROTO_DIR}} -w
+
+  openapi:lint:
+    desc: Линтинг OpenAPI
+    cmds:
+      - >-
+        docker run --rm
+        -v "{{.ROOT_DIR}}:/spec:ro"
+        -w /spec
+        {{.REDOCLY}}
+        check-config --config {{.OPENAPI_DIR}}/redocly.yaml
+      - >-
+        docker run --rm
+        -v "{{.ROOT_DIR}}:/spec:ro"
+        -w /spec
+        {{.REDOCLY}}
+        lint --config {{.OPENAPI_DIR}}/redocly.yaml
+
+  proto:lint:
+    desc: Линтинг Protobuf
+    cmd: buf lint {{.PROTO_DIR}}
+    
   # Testing
 
   test:
@@ -108,15 +151,11 @@ tasks:
 
   test:unit:
     desc: Unit-тесты
-    vars:
-      UNIT_PACKAGES:
-        sh: >-
-          go list ./... | awk '!/\/internal\/tests\/integration(\/|$)/ { printf "%s ", $0 }'
     cmds:
       - task: run-tests
         vars:
           PROFILE_DIR: coverage/unit
-          PACKAGES: '{{.UNIT_PACKAGES}}'
+          PACKAGES: './...'
 
   test:db:
     desc: Интеграционные тесты БД
