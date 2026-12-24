@@ -42,17 +42,17 @@ curl -fsS http://localhost:8080/ready
 
 | Назначение | Переменные окружения |
 |---|---|
-| HTTP и gRPC | `HTTP_ADDR`, `GRPC_ADDR`, `HTTP_READ_HEADER_TIMEOUT`, `HTTP_READ_TIMEOUT`, `HTTP_WRITE_TIMEOUT`, `HTTP_IDLE_TIMEOUT` |
-| Логи и остановка | `LOG_LEVEL`, `SHUTDOWN_TIMEOUT`, `SHUTDOWN_CLOSE_TIMEOUT` |
-| Подключение и пул БД | `DATABASE_URL`, `DATABASE_MIN_CONNS`, `DATABASE_MAX_CONNS`, `DATABASE_MAX_CONN_LIFETIME`, `DATABASE_CONNECTIONS_JITTER`, `DATABASE_HEALTHCHECK_PERIOD` |
+| HTTP и gRPC | `HTTP_ADDR`, `GRPC_ADDR`, `HTTP_READ_HEADER_TIMEOUT`, `HTTP_READ_TIMEOUT`, `HTTP_WRITE_TIMEOUT`, `HTTP_IDLE_TIMEOUT`, `GRPC_MAX_CONNECTION_IDLE`, `GRPC_KEEPALIVE_TIME`, `GRPC_KEEPALIVE_TIMEOUT`, `GRPC_MIN_TIME` |
+| Логи и остановка | `LOG_LEVEL`, `SHUTDOWN_TIMEOUT` |
+| Подключение и пул БД | `DATABASE_URL`, `DATABASE_MIN_CONNS`, `DATABASE_MAX_CONNS`, `DATABASE_MAX_CONN_LIFETIME`, `DATABASE_CONNECTIONS_JITTER` |
 | Таймауты БД | `DATABASE_CONNECT_TIMEOUT`, `DATABASE_PING_TIMEOUT`, `DATABASE_QUERY_TIMEOUT`, `DATABASE_TX_TIMEOUT` |
 | Телеметрия | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_TRACES_SAMPLER` |
 | Опрос и Push | `POSITION_CHECK_INTERVAL`, `POSITION_STALE_AFTER`, `POSITION_QUEUE_SIZE`, `POSITION_WORKERS`, `PUSH_GRPC_ADDR`, `PUSH_REQUEST_TIMEOUT` |
-| Kafka | `BROKER_BROKERS`, `CONSUMER_GROUP`, `TRIP_COMMANDS_TOPIC`, `TRIP_EVENTS_TOPIC`, `TRIP_COMMANDS_DLQ_TOPIC`, `BROKER_REQUEST_TIMEOUT`, `TRIP_COMMAND_TIMEOUT` |
+| Kafka | `BROKER_BROKERS`, `CONSUMER_GROUP`, `TRIP_COMMANDS_TOPIC`, `TRIP_EVENTS_TOPIC`, `TRIP_COMMANDS_DLQ_TOPIC`, `BROKER_RECORD_DELIVERY_TIMEOUT`, `BROKER_PING_TIMEOUT`, `BROKER_REQUEST_TIMEOUT`, `TRIP_COMMAND_TIMEOUT` |
 
 ## Архитектура и решения
 
-Входящие HTTP-, gRPC- и Kafka-обработчики находятся в `internal/api` и вызывают общие операции в `internal/core/application`. Правила поездки живут в `domain`, PostgreSQL и исходящие клиенты — в `infra`. Интерфейсы объявлены у потребителей, чтобы бизнес-логика могла работать с хранилищем и издателем событий через нужные ей методы. Зависимости собирает `internal/container`. [Схема слоёв](docs/architecture.md)
+Входящие HTTP-, gRPC- и Kafka-обработчики находятся в `internal/core/api` и вызывают общие операции в `internal/core/application`. Правила поездки живут в `internal/core/domain`, PostgreSQL и исходящие клиенты — в `internal/core/infra`. Интерфейсы объявлены у потребителей, чтобы бизнес-логика могла работать с хранилищем и издателем событий через нужные ей методы. Зависимости собирает `internal/container`. [Схема слоёв](docs/architecture.md)
 
 Менеджер транзакций передаёт транзакцию через контекст и переиспользует её при вложенном вызове. Поездка и её история сохраняются одним коммитом. Выбран `READ COMMITTED`: изменение состояния сериализуется блокировкой строки, а частичные уникальные индексы по водителю и пользователю запрещают вторую активную поездку при конкурентном создании.
 
@@ -61,6 +61,8 @@ curl -fsS http://localhost:8080/ready
 Сканер → ограниченная очередь → воркеры → Push Service. Раз в `POSITION_CHECK_INTERVAL` сканер выбирает активные поездки без координат дольше `POSITION_STALE_AFTER`. Для поездки без координат отсчёт идёт от её начала. Если очередь из `POSITION_QUEUE_SIZE` мест заполнена, сканер пропускает задачу и учитывает `result=dropped`. Если поездка останется устаревшей, она снова попадёт в выборку. `POSITION_WORKERS` задаёт число воркеров. Они вызывают `SendPush` по gRPC через общее соединение с `PUSH_GRPC_ADDR`. Таймаут каждого вызова — `PUSH_REQUEST_TIMEOUT`.
 
 ## API поездок
+
+Контракт gRPC находится в `contracts/proto/trip/v1/trip.proto`. `CreateTrip` принимает `CreateTripRequest`.
 
 | RPC сервиса `tripgo.trip.v1.TripService` | HTTP |
 |---|---|

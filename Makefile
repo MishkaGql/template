@@ -53,7 +53,9 @@ spec-lint: # Линтинг всех спек (клиенты и апи). Нуж
 generate: generate-contracts generate-mocks # Генерация контрактов и моков
 
 generate-contracts: # Генерация Go-кода из OpenAPI и proto
+	@mkdir -p gen/openapi/service
 	@mkdir -p gen/openapi/trip/v1 gen/openapi/push/v1
+	@go tool oapi-codegen --config $(OPENAPI_DIR)/service/codegen.yaml $(OPENAPI_DIR)/trip/v1/openapi.yaml
 	@go tool oapi-codegen --config $(OPENAPI_DIR)/trip/v1/codegen.yaml $(OPENAPI_DIR)/trip/v1/openapi.yaml
 	@go tool oapi-codegen --config $(OPENAPI_DIR)/push/v1/codegen.yaml $(OPENAPI_DIR)/push/v1/openapi.yaml
 	@buf lint $(PROTO_DIR)

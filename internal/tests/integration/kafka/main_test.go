@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/MishkaGql/template/internal/tests/testutil/dbtest"
+	"github.com/MishkaGql/template/internal/tests/testenv/dbtest"
 )
 
 var pool *pgxpool.Pool

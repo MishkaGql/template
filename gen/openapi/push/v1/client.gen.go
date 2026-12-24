@@ -23,6 +23,20 @@ const (
 	TRIPCREATED     PushKind = "TRIP_CREATED"
 )
 
+// Valid indicates whether the value is a known member of the PushKind enum.
+func (e PushKind) Valid() bool {
+	switch e {
+	case REQUESTPOSITION:
+		return true
+	case TRIPCOMPLETED:
+		return true
+	case TRIPCREATED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Behaviour defines model for Behaviour.
 type Behaviour struct {
 	FailRate     *float64 `json:"fail_rate,omitempty"`

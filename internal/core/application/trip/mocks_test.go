@@ -207,10 +207,10 @@ func (mr *MockRepositoryMockRecorder) InsertProcessedCommand(ctx, commandID, tri
 }
 
 // ListTripPositions mocks base method.
-func (m *MockRepository) ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error) {
+func (m *MockRepository) ListTripPositions(ctx context.Context, id uuid.UUID) ([]*trip.Position, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListTripPositions", ctx, id)
-	ret0, _ := ret[0].([]trip.Position)
+	ret0, _ := ret[0].([]*trip.Position)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

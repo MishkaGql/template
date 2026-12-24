@@ -311,7 +311,7 @@ func (x *Position) GetRecordedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type TripData struct {
+type CreateTripRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	DriverId      string                 `protobuf:"bytes,2,opt,name=driver_id,json=driverId,proto3" json:"driver_id,omitempty"`
@@ -322,20 +322,20 @@ type TripData struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TripData) Reset() {
-	*x = TripData{}
+func (x *CreateTripRequest) Reset() {
+	*x = CreateTripRequest{}
 	mi := &file_trip_v1_trip_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TripData) String() string {
+func (x *CreateTripRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TripData) ProtoMessage() {}
+func (*CreateTripRequest) ProtoMessage() {}
 
-func (x *TripData) ProtoReflect() protoreflect.Message {
+func (x *CreateTripRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_trip_v1_trip_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -347,40 +347,40 @@ func (x *TripData) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TripData.ProtoReflect.Descriptor instead.
-func (*TripData) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateTripRequest.ProtoReflect.Descriptor instead.
+func (*CreateTripRequest) Descriptor() ([]byte, []int) {
 	return file_trip_v1_trip_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *TripData) GetUserId() string {
+func (x *CreateTripRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
 	}
 	return ""
 }
 
-func (x *TripData) GetDriverId() string {
+func (x *CreateTripRequest) GetDriverId() string {
 	if x != nil {
 		return x.DriverId
 	}
 	return ""
 }
 
-func (x *TripData) GetStartPoint() *Coordinates {
+func (x *CreateTripRequest) GetStartPoint() *Coordinates {
 	if x != nil {
 		return x.StartPoint
 	}
 	return nil
 }
 
-func (x *TripData) GetEndPoint() *Coordinates {
+func (x *CreateTripRequest) GetEndPoint() *Coordinates {
 	if x != nil {
 		return x.EndPoint
 	}
 	return nil
 }
 
-func (x *TripData) GetPrice() int64 {
+func (x *CreateTripRequest) GetPrice() int64 {
 	if x != nil && x.Price != nil {
 		return *x.Price
 	}
@@ -678,8 +678,8 @@ const file_trip_v1_trip_proto_rawDesc = "" +
 	"\atrip_id\x18\x02 \x01(\tR\x06tripId\x12=\n" +
 	"\vcoordinates\x18\x03 \x01(\v2\x1b.tripgo.trip.v1.CoordinatesR\vcoordinates\x12;\n" +
 	"\vrecorded_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"recordedAt\"\x93\x02\n" +
-	"\bTripData\x12$\n" +
+	"recordedAt\"\x9c\x02\n" +
+	"\x11CreateTripRequest\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12(\n" +
 	"\tdriver_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bdriverId\x12D\n" +
 	"\vstart_point\x18\x03 \x01(\v2\x1b.tripgo.trip.v1.CoordinatesB\x06\xbaH\x03\xc8\x01\x01R\n" +
@@ -708,10 +708,10 @@ const file_trip_v1_trip_proto_rawDesc = "" +
 	"TripStatus\x12\x1b\n" +
 	"\x17TRIP_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TRIP_STATUS_ACTIVE\x10\x01\x12\x19\n" +
-	"\x15TRIP_STATUS_COMPLETED\x10\x022\xfe\x02\n" +
-	"\vTripService\x12<\n" +
+	"\x15TRIP_STATUS_COMPLETED\x10\x022\x87\x03\n" +
+	"\vTripService\x12E\n" +
 	"\n" +
-	"CreateTrip\x12\x18.tripgo.trip.v1.TripData\x1a\x14.tripgo.trip.v1.Trip\x12?\n" +
+	"CreateTrip\x12!.tripgo.trip.v1.CreateTripRequest\x1a\x14.tripgo.trip.v1.Trip\x12?\n" +
 	"\aGetTrip\x12\x1e.tripgo.trip.v1.GetTripRequest\x1a\x14.tripgo.trip.v1.Trip\x12E\n" +
 	"\n" +
 	"FinishTrip\x12!.tripgo.trip.v1.FinishTripRequest\x1a\x14.tripgo.trip.v1.Trip\x12K\n" +
@@ -737,7 +737,7 @@ var file_trip_v1_trip_proto_goTypes = []any{
 	(*Coordinates)(nil),           // 1: tripgo.trip.v1.Coordinates
 	(*Trip)(nil),                  // 2: tripgo.trip.v1.Trip
 	(*Position)(nil),              // 3: tripgo.trip.v1.Position
-	(*TripData)(nil),              // 4: tripgo.trip.v1.TripData
+	(*CreateTripRequest)(nil),     // 4: tripgo.trip.v1.CreateTripRequest
 	(*GetTripRequest)(nil),        // 5: tripgo.trip.v1.GetTripRequest
 	(*FinishTripRequest)(nil),     // 6: tripgo.trip.v1.FinishTripRequest
 	(*AddPositionRequest)(nil),    // 7: tripgo.trip.v1.AddPositionRequest
@@ -754,14 +754,14 @@ var file_trip_v1_trip_proto_depIdxs = []int32{
 	10, // 5: tripgo.trip.v1.Trip.last_position_at:type_name -> google.protobuf.Timestamp
 	1,  // 6: tripgo.trip.v1.Position.coordinates:type_name -> tripgo.trip.v1.Coordinates
 	10, // 7: tripgo.trip.v1.Position.recorded_at:type_name -> google.protobuf.Timestamp
-	1,  // 8: tripgo.trip.v1.TripData.start_point:type_name -> tripgo.trip.v1.Coordinates
-	1,  // 9: tripgo.trip.v1.TripData.end_point:type_name -> tripgo.trip.v1.Coordinates
+	1,  // 8: tripgo.trip.v1.CreateTripRequest.start_point:type_name -> tripgo.trip.v1.Coordinates
+	1,  // 9: tripgo.trip.v1.CreateTripRequest.end_point:type_name -> tripgo.trip.v1.Coordinates
 	1,  // 10: tripgo.trip.v1.AddPositionRequest.coordinates:type_name -> tripgo.trip.v1.Coordinates
 	10, // 11: tripgo.trip.v1.AddPositionRequest.recorded_at:type_name -> google.protobuf.Timestamp
 	10, // 12: tripgo.trip.v1.ListPositionsRequest.from:type_name -> google.protobuf.Timestamp
 	10, // 13: tripgo.trip.v1.ListPositionsRequest.to:type_name -> google.protobuf.Timestamp
 	3,  // 14: tripgo.trip.v1.ListPositionsResponse.positions:type_name -> tripgo.trip.v1.Position
-	4,  // 15: tripgo.trip.v1.TripService.CreateTrip:input_type -> tripgo.trip.v1.TripData
+	4,  // 15: tripgo.trip.v1.TripService.CreateTrip:input_type -> tripgo.trip.v1.CreateTripRequest
 	5,  // 16: tripgo.trip.v1.TripService.GetTrip:input_type -> tripgo.trip.v1.GetTripRequest
 	6,  // 17: tripgo.trip.v1.TripService.FinishTrip:input_type -> tripgo.trip.v1.FinishTripRequest
 	7,  // 18: tripgo.trip.v1.TripService.AddPosition:input_type -> tripgo.trip.v1.AddPositionRequest

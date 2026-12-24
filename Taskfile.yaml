@@ -74,9 +74,11 @@ tasks:
     vars:
       TRIP_DIR: '{{.OPENAPI_DIR}}/trip/v1'
       PUSH_DIR: '{{.OPENAPI_DIR}}/push/v1'
+      SERVICE_DIR: '{{.OPENAPI_DIR}}/service'
     cmds:
       - go tool oapi-codegen --config {{.TRIP_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
       - go tool oapi-codegen --config {{.PUSH_DIR}}/codegen.yaml {{.PUSH_DIR}}/openapi.yaml
+      - go tool oapi-codegen --config {{.SERVICE_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
 
   proto:
     desc: Генерация кода из Protobuf

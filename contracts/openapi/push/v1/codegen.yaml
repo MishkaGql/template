@@ -6,7 +6,6 @@ generate:
   client: true
 
 output-options:
-  skip-enum-validate: true
   name-normalizer: ToCamelCaseWithInitialisms
   type-mapping:
     string:

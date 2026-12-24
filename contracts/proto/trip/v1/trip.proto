@@ -19,7 +19,7 @@ service TripService {
   //   ALREADY_EXISTS:
   //     USER_BUSY - у пользователя уже есть активная поездка.
   //     DRIVER_BUSY - у водителя уже есть активная поездка.
-  rpc CreateTrip(TripData) returns (Trip);
+  rpc CreateTrip(CreateTripRequest) returns (Trip);
 
   // Получить поездку по идентификатору.
   //
@@ -104,7 +104,7 @@ message Position {
   google.protobuf.Timestamp recorded_at = 4;
 }
 
-message TripData {
+message CreateTripRequest {
   string user_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true

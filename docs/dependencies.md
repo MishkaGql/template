@@ -70,7 +70,7 @@
 | Testcontainers Go | v0.45.0 | Управление тестовой инфраструктурой |
 | goleak            | v1.3.0  | Обнаружение утечек горутин          |
 | gotest.tools/v3   | v2.2.0  | Аналог testify          |
-| go-snaps          | v0.5.26 | Сравнение и генерация JSON |
+| go-testdeep       | v1.16.0 | HTTP проверки через `tdhttp` и сравнение JSON |
 
 ## Update History
 

@@ -1,7 +1,0 @@
-{
-  "code": "trip_completed",
-  "detail": "Operation is not allowed for a completed trip",
-  "status": 409,
-  "title": "Trip completed",
-  "type": "https://tripgo.example/problems/trip-completed"
-}

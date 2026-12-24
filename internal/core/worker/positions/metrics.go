@@ -5,6 +5,8 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/MishkaGql/template/internal/telemetry"
 )
 
 type Metrics struct {
@@ -22,7 +24,9 @@ func must[T any](value T, err error) T {
 	return value
 }
 
-func NewMetrics(meter metric.Meter, queueSize, activeWorkers func() int64) Metrics {
+func NewMetrics(queueSize, activeWorkers func() int64) Metrics {
+	meter := telemetry.Meter()
+
 	queueGauge := must(meter.Int64ObservableGauge("tripgo.position_requests.queue.size", metric.WithDescription("Число запросов координат, ожидающих обработки")))
 	activeGauge := must(meter.Int64ObservableGauge("tripgo.position_requests.workers.active", metric.WithDescription("Число воркеров, которые сейчас отправляют запросы координат")))
 	must(meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
@@ -30,6 +34,7 @@ func NewMetrics(meter metric.Meter, queueSize, activeWorkers func() int64) Metri
 		observer.ObserveInt64(activeGauge, activeWorkers())
 		return nil
 	}, queueGauge, activeGauge))
+	
 	return Metrics{
 		StaleTripChecks: must(meter.Int64Counter("tripgo.stale_checks", metric.WithDescription("Проверки поездок с устаревшими координатами по результату постановки в очередь"))),
 		RequestResults:  must(meter.Int64Counter("tripgo.position_requests", metric.WithDescription("Результаты запросов координат"))),

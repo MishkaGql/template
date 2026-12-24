@@ -43,7 +43,7 @@ type TripServiceClient interface {
 	//   ALREADY_EXISTS:
 	//     USER_BUSY - у пользователя уже есть активная поездка.
 	//     DRIVER_BUSY - у водителя уже есть активная поездка.
-	CreateTrip(ctx context.Context, in *TripData, opts ...grpc.CallOption) (*Trip, error)
+	CreateTrip(ctx context.Context, in *CreateTripRequest, opts ...grpc.CallOption) (*Trip, error)
 	// Получить поездку по идентификатору.
 	//
 	// Errors:
@@ -77,7 +77,7 @@ func NewTripServiceClient(cc grpc.ClientConnInterface) TripServiceClient {
 	return &tripServiceClient{cc}
 }
 
-func (c *tripServiceClient) CreateTrip(ctx context.Context, in *TripData, opts ...grpc.CallOption) (*Trip, error) {
+func (c *tripServiceClient) CreateTrip(ctx context.Context, in *CreateTripRequest, opts ...grpc.CallOption) (*Trip, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Trip)
 	err := c.cc.Invoke(ctx, TripService_CreateTrip_FullMethodName, in, out, cOpts...)
@@ -144,7 +144,7 @@ type TripServiceServer interface {
 	//   ALREADY_EXISTS:
 	//     USER_BUSY - у пользователя уже есть активная поездка.
 	//     DRIVER_BUSY - у водителя уже есть активная поездка.
-	CreateTrip(context.Context, *TripData) (*Trip, error)
+	CreateTrip(context.Context, *CreateTripRequest) (*Trip, error)
 	// Получить поездку по идентификатору.
 	//
 	// Errors:
@@ -178,7 +178,7 @@ type TripServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedTripServiceServer struct{}
 
-func (UnimplementedTripServiceServer) CreateTrip(context.Context, *TripData) (*Trip, error) {
+func (UnimplementedTripServiceServer) CreateTrip(context.Context, *CreateTripRequest) (*Trip, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateTrip not implemented")
 }
 func (UnimplementedTripServiceServer) GetTrip(context.Context, *GetTripRequest) (*Trip, error) {
@@ -215,7 +215,7 @@ func RegisterTripServiceServer(s grpc.ServiceRegistrar, srv TripServiceServer) {
 }
 
 func _TripService_CreateTrip_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(TripData)
+	in := new(CreateTripRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func _TripService_CreateTrip_Handler(srv interface{}, ctx context.Context, dec f
 		FullMethod: TripService_CreateTrip_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TripServiceServer).CreateTrip(ctx, req.(*TripData))
+		return srv.(TripServiceServer).CreateTrip(ctx, req.(*CreateTripRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }

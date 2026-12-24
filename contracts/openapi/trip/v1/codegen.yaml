@@ -7,10 +7,8 @@ generate:
   embedded-spec: true
 
 output-options:
-  user-templates:
-    server-interface.tmpl: contracts/openapi/templates/server-interface.tmpl
-
-  skip-enum-validate: true
+  exclude-tags:
+   - Service
   name-normalizer: ToCamelCaseWithInitialisms
   type-mapping:
     string:

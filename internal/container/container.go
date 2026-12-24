@@ -2,161 +2,187 @@ package container
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
+	grpchealth "google.golang.org/grpc/health"
 
-	httptrip "github.com/MishkaGql/template/internal/api/http/trip"
-	kafkatrip "github.com/MishkaGql/template/internal/api/kafka/trip"
 	"github.com/MishkaGql/template/internal/config"
-	"github.com/MishkaGql/template/internal/config/setup"
+	"github.com/MishkaGql/template/internal/container/closer"
+	healthhttp "github.com/MishkaGql/template/internal/core/api/http/health"
+	triphttp "github.com/MishkaGql/template/internal/core/api/http/trip"
+	tripkafka "github.com/MishkaGql/template/internal/core/api/kafka/trip"
 	tripapp "github.com/MishkaGql/template/internal/core/application/trip"
-	"github.com/MishkaGql/template/internal/core/infra/gateway"
-	"github.com/MishkaGql/template/internal/core/infra/kafka"
+	gateway "github.com/MishkaGql/template/internal/core/infra/gateway/grpc/push"
 	"github.com/MishkaGql/template/internal/core/infra/kafka/publisher"
-	"github.com/MishkaGql/template/internal/core/infra/repository"
+	kafka "github.com/MishkaGql/template/internal/core/infra/kafka/trip"
 	"github.com/MishkaGql/template/internal/core/infra/repository/db"
+	repository "github.com/MishkaGql/template/internal/core/infra/repository/trip"
 	"github.com/MishkaGql/template/internal/core/worker/positions"
 )
 
-type Container struct {
-	Pool      *pgxpool.Pool
-	Positions *positions.Pool
-	Router    http.Handler
-	GRPC      *grpc.Server
-	Health    *health.Server
-	Consumer  *kafkatrip.Consumer
+const closeTimeout = 15 * time.Second
 
-	otelProvider *setup.Telemetry
-	push         *gateway.PushClient
-	producer     *kgo.Client
+type Container struct {
+	Closer       *closer.Closer
+	HTTPServer   *http.Server
+	GRPCServer   *grpc.Server
+	Health       *grpchealth.Server
+	TripConsumer *tripkafka.Consumer
+	Positions    *positions.Pool
 }
 
-func New(ctx context.Context, cfg *config.Config) (_ *Container, err error) {
-	// ИНФРАСТРУКТУРНЫЕ ЗАВИСИМОСТИ
+func New(
+	ctx context.Context,
+	cfg *config.Config,
+	log *slog.Logger,
+) (_ *Container, err error) {
+	resources := closer.New()
 
-	otelProvider, err := setup.NewTelemetry(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	c := &Container{otelProvider: otelProvider}
 	defer func() {
 		if err != nil {
-			closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownCloseTimeout)
+			rollbackCtx, cancel := context.WithTimeout(
+				context.WithoutCancel(ctx),
+				closeTimeout,
+			)
 			defer cancel()
-			if closeErr := c.Close(closeCtx); closeErr != nil {
-				err = errors.Join(err, fmt.Errorf("close container: %w", closeErr))
-			}
+
+			resources.CloseAll(rollbackCtx, log)
 		}
 	}()
 
-	meter, tracer := otelProvider.Meter, otelProvider.Tracer
-	var pingDB func(context.Context) error
-	c.Pool, pingDB, err = setup.NewPool(ctx, cfg.DB, meter, tracer)
+	// Telemetry
+	if _, err := NewTelemetry(ctx, resources); err != nil {
+		return nil, err
+	}
+
+	// PostgreSQL
+	pool, pingDB, err := NewPool(ctx, cfg.DB)
 	if err != nil {
 		return nil, err
 	}
 
-	// АРХИТЕКТУРНЫЕ ЗАВИСИМОСТИ
-	baseLogger, err := setup.NewLogger(cfg.LogLevel)
+	resources.Add("db pool", func(_ context.Context) error {
+		pool.Close()
+		return nil
+	})
+
+	tx := db.NewTxManager(pool, cfg.DB.TxTimeout)
+
+	// Kafka producer
+	producerClient, pingKafka, err := NewKafkaProducer(ctx, cfg.Broker)
 	if err != nil {
 		return nil, err
 	}
-	logger := baseLogger.With("service", otelProvider.ServiceName)
-	slog.SetDefault(logger.With("trace_id", "", "span_id", ""))
 
-	c.push, err = gateway.NewPushClient(
-		cfg.Positions.PushAddr,
-		cfg.Positions.RequestTimeout,
-		meter,
-		tracer,
+	resources.Add("kafka producer client", func(_ context.Context) error {
+		producerClient.Close()
+		return nil
+	})
+
+	basePublisher := publisher.NewPublisher(producerClient, cfg.Broker.RecordDeliveryTimeout)
+
+	// Kafka consumer
+	consumerClient, err := NewKafkaConsumer(ctx, cfg.Broker)
+	if err != nil {
+		return nil, err
+	}
+
+	resources.Add("kafka consumer client", func(_ context.Context) error {
+		consumerClient.CloseAllowingRebalance()
+		return nil
+	})
+
+	// gRPC client
+	grpcClient, err := NewGRPCClient(cfg.GRPCClient.PushAddr, cfg.GRPCClient)
+	if err != nil {
+		return nil, err
+	}
+
+	resources.Add("grpc client", func(_ context.Context) error {
+		return grpcClient.Close()
+	})
+
+	// Application
+	pushClient := gateway.NewPushClient(cfg.Positions.RequestTimeout, grpcClient)
+
+	tripPublisher := kafka.NewTripPublisher(
+		basePublisher,
+		cfg.Broker.TripEventsTopic,
+		log,
 	)
-	if err != nil {
-		return nil, err
-	}
-	c.producer, err = setup.NewKafkaProducer(cfg.Broker)
-	if err != nil {
-		return nil, err
-	}
 
-	recordPublisher := publisher.NewPublisher(c.producer, cfg.Broker.RecordDeliveryTimeout, meter, tracer)
-	tripPublisher := kafka.NewTripPublisher(recordPublisher, cfg.Broker.TripEventsTopic, logger, meter)
+	tripRepo := repository.NewRepository(
+		pool,
+		cfg.DB.QueryTimeout,
+	)
 
-	repo := repository.NewRepository(c.Pool, cfg.DB.QueryTimeout)
-	tx := db.NewTxManager(c.Pool, cfg.DB.TxTimeout)
-	service := tripapp.NewService(repo, tx, logger, meter, tripPublisher)
+	tripService := tripapp.NewService(
+		tripRepo,
+		tx,
+		log,
+		tripPublisher,
+	)
 
-	consumerClient, err := setup.NewKafkaConsumer(cfg.Broker)
-	if err != nil {
-		return nil, err
-	}
-	c.Consumer = kafkatrip.NewConsumer(
+	tripConsumer := tripkafka.NewConsumer(
 		consumerClient,
-		service,
-		recordPublisher.Publish,
+		tripService,
+		basePublisher,
 		cfg.Broker,
-		logger,
-		meter,
-		tracer,
+		log,
 	)
 
-	c.Positions, err = positions.New(
+	positionPool, err := positions.New(
 		cfg.Positions,
-		repo,
-		c.push,
-		logger,
-		meter,
-		tracer,
+		tripRepo,
+		pushClient,
+		log,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	handler := httptrip.NewHandler(service, pingDB, logger, c.Positions.Cancel)
-
-	c.Router, err = setup.NewRouter(handler, logger, meter, tracer)
+	// gRPC server
+	grpcServer, grpcHealth, err := NewGRPCServer(
+		cfg.GRPCServer,
+		tripService,
+		positionPool.Cancel,
+		log,
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	c.GRPC, c.Health, err = setup.NewGRPC(service, c.Positions.Cancel, logger, meter, tracer)
+	// HTTP server
+	healthHandler := healthhttp.NewHandler(
+		[]func(context.Context) error{
+			pingDB,
+			pingKafka,
+		},
+		grpcHealth,
+	)
+
+	tripHandler := triphttp.NewHandler(
+		tripService,
+		log,
+		positionPool.Cancel,
+	)
+
+	router, err := NewRouter(tripHandler, healthHandler, log)
 	if err != nil {
 		return nil, err
 	}
-	return c, nil
-}
 
-func (c *Container) Close(ctx context.Context) (err error) {
-	if telemetryErr := c.otelProvider.Shutdown(ctx); telemetryErr != nil {
-		err = fmt.Errorf("flush and close telemetry: %w", telemetryErr)
-	}
+	httpServer := NewHTTPServer(cfg.HTTP, router, log)
 
-	if c.Consumer != nil {
-		if consumerErr := c.Consumer.Close(ctx); consumerErr != nil {
-			err = errors.Join(err, fmt.Errorf("close Kafka consumer: %w", consumerErr))
-		}
-	}
-
-	if c.producer != nil {
-		c.producer.Close()
-	}
-
-	if c.push != nil {
-		if pushErr := c.push.Close(); pushErr != nil {
-			err = errors.Join(err, fmt.Errorf("close Push Service connection: %w", pushErr))
-		}
-	}
-
-	if c.Pool != nil {
-		c.Pool.Close()
-	}
-
-	return err
+	return &Container{
+		Closer:       resources,
+		HTTPServer:   httpServer,
+		GRPCServer:   grpcServer,
+		Health:       grpcHealth,
+		TripConsumer: tripConsumer,
+		Positions:    positionPool,
+	}, nil
 }

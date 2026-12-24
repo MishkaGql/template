@@ -1,7 +1,0 @@
-{
-  "code": "trip_not_found",
-  "detail": "Trip was not found",
-  "status": 404,
-  "title": "Trip not found",
-  "type": "https://tripgo.example/problems/trip-not-found"
-}

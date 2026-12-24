@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/MishkaGql/template/internal/telemetry"
 )
 
 func must[T any](value T, err error) T {
@@ -13,13 +15,13 @@ func must[T any](value T, err error) T {
 	return value
 }
 
-type PublishMetrics struct {
+type metrics struct {
 	Duration metric.Float64Histogram
 }
 
-func newMetrics(meter metric.Meter) PublishMetrics {
-	return PublishMetrics{
-		Duration: must(meter.Float64Histogram(
+func newMetrics() metrics {
+	return metrics{
+		Duration: must(telemetry.Meter().Float64Histogram(
 			"messaging.publish.duration",
 			metric.WithUnit("s"),
 			metric.WithDescription("Длительность синхронной отправки записи в Kafka"),

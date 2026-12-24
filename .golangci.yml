@@ -2,13 +2,9 @@ version: "2"
 
 run:
   timeout: 5m
-  modules-download-mode: readonly
+  build-tags: ["tests_tags"]
 
 output:
-  formats:
-    text:
-      path: stdout
-      colors: true
   sort-order:
     - file
     - linter
@@ -17,7 +13,6 @@ issues:
   max-issues-per-linter: 0
   max-same-issues: 0
   uniq-by-line: false
-  whole-files: true
 
 formatters:
     enable:
@@ -30,7 +25,7 @@ formatters:
           - standard
           - default
           - localmodule
-
+          - blank
       gofumpt:
         extra:
           # группирует переменные в 1 тип
@@ -42,9 +37,6 @@ formatters:
           # перенос скобки
           balance-calls: true
 
-    exclusions:
-      generated: strict
-
 linters:
   default: none
   enable:
@@ -52,14 +44,9 @@ linters:
     - govet
     - gosec
     - staticcheck
-    - durationcheck
-    - forbidigo
     - gochecknoinits
     - gocritic
-    - gocyclo
-    - goconst
-    - prealloc
-    - revive
+    - durationcheck
     - whitespace
 
     - ineffassign
@@ -91,9 +78,9 @@ linters:
 
     # Architecture
     - depguard
+    - sloglint
 
   exclusions:
-    generated: strict
     presets:
       - comments
 
@@ -121,6 +108,16 @@ linters:
       # какой конкретно линтер
       require-specific: true
 
+    sloglint:
+      forbidden-keys:
+        - time
+        - level
+        - msg
+        - source
+      no-global: "all"
+      context: "scope"
+      msg-style: "lowercased"
+
     depguard:
       rules:
         api:
@@ -130,7 +127,7 @@ linters:
             - "**/internal/api/grpc/{**/,}*.go"
             - "**/internal/api/kafka/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/infra/
+            - pkg: github.com/MishkaGql/template/internal/core/infra
               desc: presentation не знает о infrastructure
 
             - pkg: github.com/jackc/pgx
@@ -141,10 +138,10 @@ linters:
           files:
             - "**/internal/core/application/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/core/infra/
+            - pkg: github.com/MishkaGql/template/internal/core/infra
               desc: application не знает о infrastructure
 
-            - pkg: github.com/MishkaGql/template/internal/api/
+            - pkg: github.com/MishkaGql/template/internal/api
               desc: application не знает о infrastructure
 
             - pkg: net/http
@@ -158,13 +155,13 @@ linters:
           files:
             - "**/internal/core/domain/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/api/
+            - pkg: github.com/MishkaGql/template/internal/api
               desc: domain не знает о presentation
 
-            - pkg: github.com/MishkaGql/template/internal/core/application/
+            - pkg: github.com/MishkaGql/template/internal/core/application
               desc: domain не знает о application
 
-            - pkg: github.com/MishkaGql/template/internal/core/infra/
+            - pkg: github.com/MishkaGql/template/internal/core/infra
               desc: domain не знает о infrastructure
 
 
@@ -182,5 +179,5 @@ linters:
           files:
             - "**/internal/core/infra/{**/,}*.go"
           deny:
-            - pkg: github.com/MishkaGql/template/internal/api/
+            - pkg: github.com/MishkaGql/template/internal/api
               desc: infrastructure не должен знать о presentation

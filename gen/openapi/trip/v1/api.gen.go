@@ -20,17 +20,23 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
-// Defines values for HealthResponseStatus.
-const (
-	Ok          HealthResponseStatus = "ok"
-	Unavailable HealthResponseStatus = "unavailable"
-)
-
 // Defines values for TripStatus.
 const (
 	Active    TripStatus = "active"
 	Completed TripStatus = "completed"
 )
+
+// Valid indicates whether the value is a known member of the TripStatus enum.
+func (e TripStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Completed:
+		return true
+	default:
+		return false
+	}
+}
 
 // Coordinates Географические координаты WGS 84.
 type Coordinates struct {
@@ -40,14 +46,6 @@ type Coordinates struct {
 	// Longitude Example: 30.3146
 	Longitude float64 `json:"longitude"`
 }
-
-// HealthResponse defines model for HealthResponse.
-type HealthResponse struct {
-	Status HealthResponseStatus `json:"status"`
-}
-
-// HealthResponseStatus defines model for HealthResponse.Status.
-type HealthResponseStatus string
 
 // PositionData defines model for PositionData.
 type PositionData struct {
@@ -176,12 +174,6 @@ type ServerInterface interface {
 	// CreateTripPosition Сохранить координату поездки
 	// (POST /api/v1/trips/{tripId}/positions)
 	CreateTripPosition(w http.ResponseWriter, r *http.Request, tripID TripID)
-	// Health Liveness
-	// (GET /health)
-	Health(w http.ResponseWriter, r *http.Request)
-	// Ready Readiness
-	// (GET /ready)
-	Ready(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -216,36 +208,6 @@ func (_ Unimplemented) ListTripPositions(w http.ResponseWriter, r *http.Request,
 func (_ Unimplemented) CreateTripPosition(w http.ResponseWriter, r *http.Request, tripID TripID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
-
-// Health Liveness
-// (GET /health)
-func (_ Unimplemented) Health(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// Ready Readiness
-// (GET /ready)
-func (_ Unimplemented) Ready(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// HTTP opetations
-
-const (
-	CreateTripPath = "/api/v1/trips"
-
-	GetTripPath = "/api/v1/trips/{tripId}"
-
-	FinishTripPath = "/api/v1/trips/{tripId}/finish"
-
-	ListTripPositionsPath = "/api/v1/trips/{tripId}/positions"
-
-	CreateTripPositionPath = "/api/v1/trips/{tripId}/positions"
-
-	HealthPath = "/health"
-
-	ReadyPath = "/ready"
-)
 
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
@@ -401,34 +363,6 @@ func (siw *ServerInterfaceWrapper) CreateTripPosition(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// Health operation middleware
-func (siw *ServerInterfaceWrapper) Health(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Health(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// Ready operation middleware
-func (siw *ServerInterfaceWrapper) Ready(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Ready(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -553,12 +487,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/trips/{tripId}/finish", wrapper.FinishTrip)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/health", wrapper.Health)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/ready", wrapper.Ready)
-	})
-	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/trips/{tripId}/positions", wrapper.ListTripPositions)
 	})
 	r.Group(func(r chi.Router) {
@@ -573,51 +501,49 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -251,5 +251,5 @@ func (c *testCounter) Add(_ context.Context, delta int64, _ ...metric.AddOption)
 }
 
 func testService(repo Repository, tx TxManager, logger *slog.Logger, metrics *Metrics, publisher CompletionPublisher) *Service {
-	return &Service{repo: repo, tx: tx, logger: logger, metrics: metrics, completions: publisher}
+	return &Service{repo: repo, tx: tx, log: logger, metrics: metrics, completions: publisher}
 }

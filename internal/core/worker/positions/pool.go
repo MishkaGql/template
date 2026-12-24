@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/MishkaGql/template/internal/config"
-	"github.com/MishkaGql/template/internal/core/tracelog"
+	"github.com/MishkaGql/template/internal/telemetry"
 )
 
 const (
@@ -59,21 +59,19 @@ func New(
 	repo Repository,
 	push Gateway,
 	logger *slog.Logger,
-	meter metric.Meter,
-	tracer trace.Tracer,
 ) (*Pool, error) {
 	p := &Pool{
 		cfg:     cfg,
 		repo:    repo,
 		push:    push,
 		logger:  logger,
-		tracer:  tracer,
+		tracer:  telemetry.Tracer(),
 		queue:   make(chan *job, cfg.QueueSize),
 		pending: make(map[uuid.UUID]*job),
 		done:    make(chan struct{}),
 	}
 
-	p.metrics = NewMetrics(meter, func() int64 { return int64(len(p.queue)) }, p.active.Load)
+	p.metrics = NewMetrics(func() int64 { return int64(len(p.queue)) }, p.active.Load)
 
 	return p, nil
 }
@@ -94,7 +92,7 @@ func (p *Pool) start(ctx context.Context, newTicker func() Ticker) {
 	p.mu.Unlock()
 
 	ticks := newTicker()
-	tracelog.WithTrace(ctx, p.logger).Info("positions pool started", "workers", p.cfg.Workers)
+	p.logger.InfoContext(ctx, "positions pool started", "workers", p.cfg.Workers)
 	var workers sync.WaitGroup
 	for range p.cfg.Workers {
 		workers.Go(func() {
@@ -111,7 +109,7 @@ func (p *Pool) start(ctx context.Context, newTicker func() Ticker) {
 
 		stopWorkers()
 		stopScan()
-		tracelog.WithTrace(ctx, p.logger).Info("positions pool stopped")
+		p.logger.InfoContext(ctx, "positions pool stopped")
 		close(p.done)
 	}()
 }
@@ -184,7 +182,7 @@ func (p *Pool) scan(ctx context.Context) {
 			span.RecordError(err)
 			span.SetAttributes(semconv.ErrorType(err))
 			span.SetStatus(codes.Error, "find stale trips")
-			tracelog.WithTrace(ctx, p.logger).Error("find stale trips", "error", err)
+			p.logger.ErrorContext(ctx, "find stale trips", "error", err)
 		}
 		return
 	}
@@ -202,7 +200,7 @@ func (p *Pool) scan(ctx context.Context) {
 		p.metrics.StaleTripChecks.Add(ctx, 1, metric.WithAttributes(resultKey.String(result)))
 
 		if result == resultDropped {
-			tracelog.WithTrace(ctx, p.logger).Warn("position queue full", "trip_id", trip.ID)
+			p.logger.WarnContext(ctx, "position queue full", "trip_id", trip.ID)
 		}
 	}
 }
@@ -280,7 +278,7 @@ func (p *Pool) sendRequest(ctx context.Context, task *job) {
 			result = resultError
 			span.SetAttributes(semconv.ErrorTypeKey.String(errorTypePanic))
 			span.SetStatus(codes.Error, "position request panic")
-			tracelog.WithTrace(ctx, p.logger).Error("position request panic", "trip_id", task.trip.ID,
+			p.logger.ErrorContext(ctx, "position request panic", "trip_id", task.trip.ID,
 				"panic", recovered, "stack", string(debug.Stack()))
 		}
 		p.metrics.RequestResults.Add(ctx, 1, metric.WithAttributes(resultKey.String(result)))
@@ -292,6 +290,6 @@ func (p *Pool) sendRequest(ctx context.Context, task *job) {
 		span.RecordError(err)
 		span.SetAttributes(semconv.ErrorType(err))
 		span.SetStatus(codes.Error, "position request failed")
-		tracelog.WithTrace(ctx, p.logger).Warn("position request failed", "trip_id", task.trip.ID, "error", err)
+		p.logger.WarnContext(ctx, "position request failed", "trip_id", task.trip.ID, "error", err)
 	}
 }

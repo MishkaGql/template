@@ -15,14 +15,13 @@ import (
 	"github.com/MishkaGql/template/internal/core/errs"
 	"github.com/MishkaGql/template/internal/core/errs/errstest"
 	"github.com/MishkaGql/template/internal/core/infra/repository/db"
-	"github.com/MishkaGql/template/internal/tests/testutil/dbtest"
 )
 
 var timeComparison = cmpopts.EquateApproxTime(time.Microsecond)
 
 func TestCreate_Success(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	want := dbtest.NewTrip(t, uuid.New())
+	repo := newRepository(t)
+	want := newTrip(t, uuid.New())
 
 	got, err := repo.Create(t.Context(), want)
 	if err != nil {
@@ -35,9 +34,9 @@ func TestCreate_Success(t *testing.T) {
 }
 
 func TestCreate_DriverBusy_ActiveTripExists(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	first := dbtest.NewTrip(t, uuid.New())
-	second := dbtest.NewTrip(t, first.DriverID)
+	repo := newRepository(t)
+	first := newTrip(t, uuid.New())
+	second := newTrip(t, first.DriverID)
 
 	if _, err := repo.Create(t.Context(), first); err != nil {
 		t.Fatalf("Create(first): unexpected error: %v", err)
@@ -51,9 +50,9 @@ func TestCreate_DriverBusy_ActiveTripExists(t *testing.T) {
 }
 
 func TestCreate_InternalError_DuplicateTripID(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	first := dbtest.NewTrip(t, uuid.New())
-	second := dbtest.NewTrip(t, uuid.New())
+	repo := newRepository(t)
+	first := newTrip(t, uuid.New())
+	second := newTrip(t, uuid.New())
 	second.ID = first.ID
 
 	if _, err := repo.Create(t.Context(), first); err != nil {
@@ -65,7 +64,7 @@ func TestCreate_InternalError_DuplicateTripID(t *testing.T) {
 }
 
 func TestGet_TripNotFound_UnknownTripID(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
+	repo := newRepository(t)
 	id := uuid.New()
 
 	_, err := repo.Get(t.Context(), id)
@@ -78,8 +77,8 @@ func TestGet_TripNotFound_UnknownTripID(t *testing.T) {
 }
 
 func TestFinish_TripNotFound_UnknownTripID(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	tr := dbtest.NewTrip(t, uuid.New())
+	repo := newRepository(t)
+	tr := newTrip(t, uuid.New())
 
 	_, err := repo.Finish(t.Context(), tr)
 
@@ -91,7 +90,7 @@ func TestFinish_TripNotFound_UnknownTripID(t *testing.T) {
 }
 
 func TestGetForUpdate_InternalError_MissingTransaction(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
+	repo := newRepository(t)
 
 	_, err := repo.GetForUpdate(t.Context(), uuid.New())
 
@@ -99,9 +98,9 @@ func TestGetForUpdate_InternalError_MissingTransaction(t *testing.T) {
 }
 
 func TestTransaction_InternalError_HistorySaveFailed(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
+	repo := newRepository(t)
 	tx := db.NewTxManager(pool, 10*time.Second)
-	tr := dbtest.NewTrip(t, uuid.New())
+	tr := newTrip(t, uuid.New())
 
 	err := tx.Do(t.Context(), func(ctx context.Context) error {
 		if _, err := repo.Create(ctx, tr); err != nil {
@@ -118,14 +117,14 @@ func TestTransaction_InternalError_HistorySaveFailed(t *testing.T) {
 	_, err = repo.Get(t.Context(), tr.ID)
 	errstest.AssertCode(t, err, trip.CodeTripNotFound)
 
-	if got := dbtest.CountHistory(t, pool, tr.ID); got != 0 {
+	if got := countHistory(t, tr.ID); got != 0 {
 		t.Errorf("Do() history count = %d, want 0 after rollback", got)
 	}
 }
 
-func TestTransaction_Success_RollbackAfterPanic(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	tr := dbtest.NewTrip(t, uuid.New())
+func TestTransaction_RollsBack_AfterPanic(t *testing.T) {
+	repo := newRepository(t)
+	tr := newTrip(t, uuid.New())
 	tx := db.NewTxManager(pool, 10*time.Second)
 
 	func() {
@@ -152,8 +151,8 @@ func TestTransaction_Success_RollbackAfterPanic(t *testing.T) {
 }
 
 func TestSaveStatusHistory_Success(t *testing.T) {
-	repo := dbtest.NewRepository(t, pool)
-	tr := dbtest.NewTrip(t, uuid.New())
+	repo := newRepository(t)
+	tr := newTrip(t, uuid.New())
 
 	if _, err := repo.Create(t.Context(), tr); err != nil {
 		t.Fatalf("Create(): unexpected error: %v", err)
@@ -168,7 +167,7 @@ func TestSaveStatusHistory_Success(t *testing.T) {
 		t.Fatalf("SaveStatusHistory(): unexpected error: %v", err)
 	}
 
-	if got := dbtest.CountHistory(t, pool, tr.ID); got != 1 {
+	if got := countHistory(t, tr.ID); got != 1 {
 		t.Errorf("SaveStatusHistory() count = %d, want 1", got)
 	}
 }

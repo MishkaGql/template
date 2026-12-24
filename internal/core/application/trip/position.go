@@ -46,7 +46,7 @@ func (s *Service) CreatePosition(
 	return saved, nil
 }
 
-func (s *Service) ListPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error) {
+func (s *Service) ListPositions(ctx context.Context, id uuid.UUID) ([]*trip.Position, error) {
 	if _, err := s.repo.Get(ctx, id); err != nil {
 		return nil, err
 	}

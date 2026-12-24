@@ -14,7 +14,7 @@ import (
 	"github.com/MishkaGql/template/gen/proto/push/v1"
 )
 
-func TestRequestPosition(t *testing.T) {
+func TestRequestPosition_SendsPush(t *testing.T) {
 	tripID, driverID := uuid.New(), uuid.New()
 	requests := make(chan *pushv1.SendPushRequest, 1)
 	client := newTestClient(t, time.Second, func(_ context.Context, req *pushv1.SendPushRequest) error {
@@ -32,7 +32,7 @@ func TestRequestPosition(t *testing.T) {
 	assert.DeepEqual(t, req.GetData(), map[string]string{"trip_id": tripID.String()})
 }
 
-func TestRequestPosition_Status(t *testing.T) {
+func TestRequestPosition_ReturnsGRPCStatus_ServerError(t *testing.T) {
 	for _, code := range []codes.Code{
 		codes.InvalidArgument,
 		codes.Internal,
@@ -54,7 +54,7 @@ func TestRequestPosition_Status(t *testing.T) {
 	}
 }
 
-func TestRequestPosition_Deadline(t *testing.T) {
+func TestRequestPosition_CodeDeadlineExceeded_ServerTimeout(t *testing.T) {
 	client := newTestClient(t, 100*time.Millisecond, func(ctx context.Context, _ *pushv1.SendPushRequest) error {
 		<-ctx.Done()
 		return status.FromContextError(ctx.Err()).Err()

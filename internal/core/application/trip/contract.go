@@ -31,6 +31,6 @@ type (
 
 		CreatePosition(ctx context.Context, position *trip.Position) (*trip.Position, error)
 		UpdateLastPositionAt(ctx context.Context, position *trip.Position) error
-		ListTripPositions(ctx context.Context, id uuid.UUID) ([]trip.Position, error)
+		ListTripPositions(ctx context.Context, id uuid.UUID) ([]*trip.Position, error)
 	}
 )

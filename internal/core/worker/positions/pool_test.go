@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	nooptrace "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/goleak"
 	"go.uber.org/mock/gomock"
 
@@ -22,6 +22,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	otel.SetMeterProvider(noop.NewMeterProvider())
 	goleak.VerifyTestMain(m)
 }
 
@@ -119,8 +120,12 @@ func TestWorker_ContinuesAfterPanic(t *testing.T) {
 
 func TestLifecycle_StopBeforeStartAndRepeatedStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pool, err := New(config.PositionConfig{Workers: 1, QueueSize: 1, CheckInterval: time.Hour},
-			nil, nil, slog.New(slog.DiscardHandler), noop.NewMeterProvider().Meter("test"), nooptrace.NewTracerProvider().Tracer("test"))
+		pool, err := New(
+			config.PositionConfig{Workers: 1, QueueSize: 1, CheckInterval: time.Hour},
+			nil,
+			nil,
+			slog.New(slog.DiscardHandler),
+		)
 		require.NoError(t, err)
 		require.NoError(t, pool.Stop(t.Context()))
 
@@ -198,7 +203,13 @@ func startPool(t *testing.T, workers, size int) fixture {
 	ticker := NewMockTicker(ctrl)
 
 	reader := sdkmetric.NewManualReader()
-	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	meters := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	previous := otel.GetMeterProvider()
+	otel.SetMeterProvider(meters)
+	t.Cleanup(func() {
+		otel.SetMeterProvider(previous)
+		require.NoError(t, meters.Shutdown(context.Background()))
+	})
 
 	cfg := config.PositionConfig{
 		Workers:        workers,
@@ -206,7 +217,7 @@ func startPool(t *testing.T, workers, size int) fixture {
 		StaleAfter:     time.Minute,
 		RequestTimeout: time.Hour,
 	}
-	p, err := New(cfg, repo, push, slog.New(slog.DiscardHandler), meter, nooptrace.NewTracerProvider().Tracer("test"))
+	p, err := New(cfg, repo, push, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 
 	ticks := make(chan time.Time)

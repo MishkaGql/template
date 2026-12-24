@@ -52,7 +52,7 @@ func (e *Error) Code() Code {
 
 func (e *Error) LogValue() slog.Value {
 	attrs := []slog.Attr{
-		slog.String("msg", e.message),
+		slog.String("message", e.message),
 		slog.String("code", string(e.code)),
 	}
 	if e.cause != nil {

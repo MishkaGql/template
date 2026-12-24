@@ -14,7 +14,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func TestKafkaTripLifecycle(t *testing.T) {
+func TestTripLifecycle_PublishesCompletion(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 
@@ -87,7 +87,7 @@ func TestKafkaTripLifecycle(t *testing.T) {
 	assert.Equal(t, recordHeader(event, "event_id"), body.EventID.String())
 }
 
-func TestConsumerContinuesAfterDLQPublishFailure(t *testing.T) {
+func TestConsumer_ProcessesNextCommand_AfterDLQPublishFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 

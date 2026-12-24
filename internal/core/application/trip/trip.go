@@ -28,7 +28,6 @@ func (s *Service) CreateTripFromCommand(ctx context.Context, commandID uuid.UUID
 		return false, err
 	}
 
-	var saved *trip.Trip
 	var inserted bool
 
 	if err := s.tx.Do(ctx, func(ctx context.Context) error {
@@ -39,7 +38,7 @@ func (s *Service) CreateTripFromCommand(ctx context.Context, commandID uuid.UUID
 			return err
 		}
 
-		saved, err = s.saveNewTrip(ctx, t)
+		_, err = s.saveNewTrip(ctx, t)
 		return err
 	}); err != nil {
 		return false, err
@@ -47,7 +46,7 @@ func (s *Service) CreateTripFromCommand(ctx context.Context, commandID uuid.UUID
 
 	if inserted {
 		s.metrics.TripsCreated.Add(ctx, 1)
-		s.traceLog(ctx, saved).Info("trip created")
+		s.log.InfoContext(ctx, "trip created")
 	}
 
 	return inserted, nil
@@ -70,7 +69,7 @@ func (s *Service) CreateTrip(ctx context.Context, input Input) (*trip.Trip, erro
 	}
 
 	s.metrics.TripsCreated.Add(ctx, 1)
-	s.traceLog(ctx, saved).Info("trip created")
+	s.log.InfoContext(ctx, "trip created")
 
 	return saved, nil
 }
@@ -131,7 +130,7 @@ func (s *Service) FinishTrip(ctx context.Context, id uuid.UUID) (*trip.Trip, err
 	}
 
 	s.metrics.TripsCompleted.Add(ctx, 1)
-	s.traceLog(ctx, saved).Info("trip completed")
+	s.log.InfoContext(ctx, "trip completed")
 
 	s.completions.TripCompleted(ctx, saved)
 

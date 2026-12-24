@@ -2,110 +2,76 @@ package kafka_test
 
 import (
 	"context"
-	"log/slog"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go.opentelemetry.io/otel/metric/noop"
-	nooptrace "go.opentelemetry.io/otel/trace/noop"
 	"gotest.tools/v3/assert"
-
-	kafkatrip "github.com/MishkaGql/template/internal/api/kafka/trip"
-	"github.com/MishkaGql/template/internal/config"
-	"github.com/MishkaGql/template/internal/config/setup"
-	application "github.com/MishkaGql/template/internal/core/application/trip"
-	"github.com/MishkaGql/template/internal/core/infra/kafka"
-	"github.com/MishkaGql/template/internal/core/infra/kafka/publisher"
-	"github.com/MishkaGql/template/internal/core/infra/repository/db"
-	"github.com/MishkaGql/template/internal/tests/testutil/dbtest"
-	"github.com/MishkaGql/template/internal/tests/testutil/kafkatest"
+	"gotest.tools/v3/poll"
 )
 
-type fixture struct {
-	cfg       config.BrokerConfig
-	client    *kgo.Client
-	admin     *kadm.Client
-	trips     *application.Service
-	publisher *publisher.Publisher
-}
-
-func newFixture(ctx context.Context, t *testing.T) *fixture {
+func (f *fixture) commandRecord(t *testing.T, name string) *kgo.Record {
 	t.Helper()
 
-	broker := kafkatest.Start(ctx, t)
-	cfg := config.BrokerConfig{
-		Brokers:               []string{broker},
-		CommandsGroup:         "trip-service",
-		RecordDeliveryTimeout: 3 * time.Second,
-		CommandTimeout:        5 * time.Second,
-		TripCommandsTopic:     "trip.commands.v1",
-		TripEventsTopic:       "trip.events.v1",
-		TripDLQTopic:          "trip.commands.v1.dlq",
-	}
-
-	client, admin := kafkatest.NewClient(ctx, t, cfg)
-
-	repo := dbtest.NewRepository(t, pool)
-	logger := slog.New(slog.DiscardHandler)
-	provider := noop.NewMeterProvider()
-	meter := provider.Meter("test")
-
-	producer, err := setup.NewKafkaProducer(cfg)
+	payload, err := fs.ReadFile(os.DirFS("testdata"), name+".json")
 	assert.NilError(t, err)
-	t.Cleanup(producer.Close)
 
-	tracer := nooptrace.NewTracerProvider().Tracer("test")
-	recordPublisher := publisher.NewPublisher(producer, cfg.RecordDeliveryTimeout, meter, tracer)
-	tripPublisher := kafka.NewTripPublisher(recordPublisher, cfg.TripEventsTopic, logger, meter)
+	var command struct {
+		DriverID string `json:"driver_id"`
+	}
+	assert.NilError(t, json.Unmarshal(payload, &command))
 
-	trips := application.NewService(
-		repo,
-		db.NewTxManager(pool, 10*time.Second),
-		logger,
-		meter,
-		tripPublisher,
-	)
-
-	return &fixture{
-		cfg:       cfg,
-		client:    client,
-		admin:     admin,
-		trips:     trips,
-		publisher: recordPublisher,
+	return &kgo.Record{
+		Topic:   f.cfg.TripCommandsTopic,
+		Key:     []byte(command.DriverID),
+		Value:   payload,
+		Headers: []kgo.RecordHeader{{Key: "content-type", Value: []byte("application/json")}},
 	}
 }
 
-func (f *fixture) startConsumer(ctx context.Context, t *testing.T, publish func(context.Context, *kgo.Record) error) {
+func recordHeader(record *kgo.Record, key string) string {
+	for i := len(record.Headers) - 1; i >= 0; i-- {
+		if strings.EqualFold(record.Headers[i].Key, key) {
+			return string(record.Headers[i].Value)
+		}
+	}
+	return ""
+}
+
+func (f *fixture) waitForCommit(ctx context.Context, t *testing.T, last *kgo.Record) {
 	t.Helper()
 
-	commandClient, err := setup.NewKafkaConsumer(f.cfg)
-	assert.NilError(t, err)
+	waitCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
 
-	commandConsumer := kafkatrip.NewConsumer(
-		commandClient,
-		f.trips,
-		publish,
-		f.cfg,
-		slog.New(slog.DiscardHandler),
-		noop.NewMeterProvider().Meter("test"),
-		nooptrace.NewTracerProvider().Tracer("test"),
-	)
+	poll.WaitOn(t, func(poll.LogT) poll.Result {
+		offsets, err := f.admin.FetchOffsetsForTopics(waitCtx, f.cfg.ConsumerGroup, f.cfg.TripCommandsTopic)
+		if err != nil {
+			return poll.Continue("fetch offsets: %v", err)
+		}
+		offset, ok := offsets.Lookup(last.Topic, last.Partition)
+		if ok && offset.At == last.Offset+1 {
+			return poll.Success()
+		}
+		return poll.Continue("committed offset %d, want %d", offset.At, last.Offset+1)
+	}, poll.WithTimeout(25*time.Second))
+}
 
-	pollCtx, stopPolling := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	go func() {
-		done <- commandConsumer.Run(pollCtx)
-	}()
-	t.Cleanup(func() {
-		stopPolling()
-		runErr := <-done
+func (f *fixture) readResults(ctx context.Context, t *testing.T) map[string]*kgo.Record {
+	t.Helper()
 
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), f.cfg.RecordDeliveryTimeout)
-		defer cancel()
-		closeErr := commandConsumer.Close(closeCtx)
-		assert.Check(t, runErr)
-		assert.Check(t, closeErr)
-	})
+	polled := make(map[string]*kgo.Record)
+	poll, stop := context.WithTimeout(ctx, 15*time.Second)
+	defer stop()
+	for len(polled) < 2 {
+		fetches := f.client.PollRecords(poll, 2)
+		assert.NilError(t, fetches.Err())
+		fetches.EachRecord(func(record *kgo.Record) { polled[record.Topic] = record })
+	}
+
+	return polled
 }

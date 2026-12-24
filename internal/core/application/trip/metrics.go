@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/MishkaGql/template/internal/telemetry"
 )
 
 func must[T any](value T, err error) T {
@@ -19,7 +21,9 @@ type Metrics struct {
 	TripsCompleted metric.Int64Counter
 }
 
-func NewMetrics(meter metric.Meter) *Metrics {
+func NewMetrics() *Metrics {
+	meter := telemetry.Meter()
+
 	return &Metrics{
 		PositionsSaved: must(meter.Int64Counter("tripgo.positions.saved", metric.WithDescription("Сохранённые координаты поездок"))),
 		TripsCreated:   must(meter.Int64Counter("tripgo.trips.created", metric.WithDescription("Созданные поездки"))),
