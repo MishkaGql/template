@@ -1,0 +1,221 @@
+workspace "TripGo" "Сервис управления жизненным циклом поездок" {
+
+    model {
+        tripgo = softwareSystem "TripGo" {
+            description "Управление поездками и отслеживание координат водителей"
+
+            trip = container "Trip Service" {
+                description "Управляет жизненным циклом поездок и актуальностью координат"
+                technology "Go"
+
+                tripHttpApi = component "Trip HTTP API" {
+                    description "Предоставляет HTTP API управления поездками"
+                    technology "chi, oapi-codegen"
+                    tags "API"
+                }
+
+                tripGrpcApi = component "Trip gRPC API" {
+                    description "Предоставляет gRPC API управления поездками"
+                    technology "grpc-go, Protobuf"
+                    tags "API"
+                }
+
+                healthApi = component "Health API" {
+                    description "Проверяет работоспособность сервиса и доступность зависимостей"
+                    technology "chi"
+                    tags "API"
+                }
+
+                tripKafkaConsumer = component "Trip Kafka Consumer" {
+                    description "Обрабатывает асинхронные команды создания поездок"
+                    technology "franz-go"
+                    tags "API"
+                }
+
+                tripApplication = component "Trip Application" {
+                    description "Координирует прикладные сценарии и управляет транзакциями"
+                    tags "Application"
+                }
+
+                tripDomain = component "Trip Domain" {
+                    description "Реализует бизнес-правила и инварианты поездок"
+                    tags "Domain"
+                }
+
+                tripTicker = component "Position Ticker" {
+                    description "Периодически обнаруживает поездки с устаревшими координатами"
+                    technology "time.Ticker"
+                    tags "Worker"
+                }
+
+                tripWorker = component "Position Worker Pool" {
+                    description "Параллельно обрабатывает задачи обновления координат"
+                    technology "Goroutines"
+                    tags "Worker"
+                }
+
+                 tripKafkaProducer = component "Trip Event Publisher" {
+                    description "Публикует события жизненного цикла поездок"
+                    technology "franz-go"
+                    tags "Infrastructure"
+                }
+
+                tripRepository = component "Trip Repository" {
+                    description "Обеспечивает хранение и получение поездок и координат"
+                    technology "pgx, SQL"
+                    tags "Infrastructure"
+                }
+
+                dao = component "DAO" {
+                    description "Инкапсулирует выполнение запросов и управление их таймаутами"
+                    technology "pgx"
+                    tags "Infrastructure"
+                }
+
+                pushClient = component "Push Client" {
+                    description "Инициирует запрос актуальных координат водителя"
+                    technology "HTTP, gRPC"
+                    tags "Infrastructure"
+                }
+            }
+
+            db = container "Trip Database" {
+                description "Хранит поездки и историю координат"
+                technology "PostgreSQL"
+                tags "External, Database"
+            }
+
+            broker = container "Message Broker" {
+                description "Обеспечивает обмен командами и событиями"
+                technology "Redpanda"
+                tags "External"
+            }
+
+            pushService = container "Push Service" {
+                description "Отправляет запросы на обновление координат водителей"
+                tags "External"
+            }
+        }
+
+
+        tripHttpApi -> tripApplication "Управление поездками" "" "Sync"
+        tripGrpcApi -> tripApplication "Управление поездками" "" "Sync"
+        tripKafkaConsumer -> tripApplication "Только создаёт поездки" "" "Sync"
+
+
+        tripApplication -> tripDomain "" "" "Sync"
+        tripApplication -> tripRepository "" "" "Sync"
+        tripApplication -> tripKafkaProducer "Публикует событие при завершение поездки" "" "Sync"
+
+
+        tripRepository -> dao "" "" "Sync"
+        dao -> db "Выполняет запросы через pool" "SQL" "Sync"
+
+
+        tripKafkaConsumer -> broker "Получает команды на создание поездок" "Kafka" "Async"
+        tripKafkaProducer -> broker "Публикует события" "Kafka" "Async"
+
+
+        tripTicker -> tripRepository "Находит поездки с устаревшими координатами" "" "Sync"
+        tripTicker -> tripWorker "Передаёт задачи на обработку" "Go сhan" "Async"
+        tripWorker -> pushClient "Инициирует обновление координат" "" "Sync"
+        pushClient -> pushService "Отправляет запрос на обновление координат" "HTTP/gRPC" "Sync"
+
+
+        healthApi -> db "Проверяет доступность" "PostgreSQL Wire Protocol/tcp" "Sync"
+        healthApi -> broker "Проверяет доступность" "Kafka" "Sync"
+        healthApi -> tripGrpcApi "Управляет статусом gRPC Health" "" "Sync"
+    }
+
+    views {
+        container tripgo "Containers" {
+            include *
+            autoLayout tb
+        }
+
+        component trip "Components" {
+            include *
+            autoLayout tb 300 160
+            properties {
+                "c4modeler.element.broker" "2533,1536"
+                "c4modeler.element.dao" "951,1536"
+                "c4modeler.element.db" "275,1984"
+                "c4modeler.element.healthApi" "309,338"
+                "c4modeler.element.kafkaConsumer" "1642,292"
+                "c4modeler.element.kafkaProducer" "1660,1168"
+                "c4modeler.element.pushClient" "160,1168"
+                "c4modeler.element.pushService" "630,1984"
+                "c4modeler.element.tripApplication" "1287,695"
+                "c4modeler.element.tripClient" "597,1536"
+                "c4modeler.element.tripDomain" "1391,1145"
+                "c4modeler.element.tripGrpcApi" "1998,284"
+                "c4modeler.element.tripHttpApi" "1274,284"
+                "c4modeler.element.tripKafkaConsumer" "1647,284"
+                "c4modeler.element.tripKafkaProducer" "1743,836"
+                "c4modeler.element.tripRepository" "951,1168"
+                "c4modeler.element.tripTicker" "759,800"
+                "c4modeler.element.tripWorker" "597,1168"
+            }
+        }
+
+        styles {
+            element "Element" {
+                color #ffffff
+                fontSize 24
+            }
+
+            element "External" {
+                background #000000
+            }
+
+            element "Component" {
+                shape RoundedBox
+                background #64748b
+            }
+
+            element "API" {
+                background #2563eb
+            }
+
+            element "Application" {
+                background #24760f
+            }
+
+            element "Domain" {
+                 background #24760f
+            }
+
+            element "Infrastructure" {
+                background #475569
+            }
+
+            element "Worker" {
+               background #24760f
+            }
+
+            element "Database" {
+                shape Cylinder
+            }
+
+            element "Broker" {
+                shape Pipe
+                background #b45309
+            }
+
+            relationship "Relationship" {
+                color #64748b
+                thickness 2
+                routing Orthogonal
+                fontSize 20
+            }
+
+            relationship "Sync" {
+                style solid
+            }
+
+            relationship "Async" {
+                style dashed
+            }
+        }
+    }
+}
