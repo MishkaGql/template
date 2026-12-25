@@ -1,0 +1,7 @@
+{
+  "code": "driver_busy",
+  "detail": "Driver already has an active trip",
+  "status": 409,
+  "title": "Driver busy",
+  "type": "https://tripgo.example/problems/driver-busy"
+}

@@ -1,0 +1,15 @@
+{
+  "command_id": "fc836bf9-a608-4676-8782-f28c4e35ab1c",
+  "user_id": "1f04e9e3-08d3-4daf-97c9-5bdd89114f8a",
+  "driver_id": "a522a2b3-9784-4bb2-bccd-602818b2be20",
+  "price": 1500,
+  "start_point": {
+    "latitude": 55,
+    "longitude": 83
+  },
+  "end_point": {
+    "latitude": 56,
+    "longitude": 84
+  },
+  "issued_at": "2026-08-24T12:00:00Z"
+}

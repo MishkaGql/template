@@ -1,0 +1,15 @@
+package: serviceApi
+output: gen/openapi/service/api.gen.go
+
+generate:
+  chi-server: true
+  models: true
+  embedded-spec: true
+
+output-options:
+  name-normalizer: ToCamelCaseWithInitialisms
+  include-tags:
+   - Service
+
+compatibility:
+  schema-merging-behavior: v3

@@ -1,0 +1,13 @@
+pg_version = "16.0"
+assume_in_transaction = true
+
+excluded_rules = [
+    "require-lock-timeout",
+    "prefer-text-field",
+    "require-statement-timeout",
+    "ban-drop-constraint",
+]
+
+excluded_paths = [
+    "migrations/0000[1-6]_*.sql",
+]

@@ -1,0 +1,220 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  MIGRATION_DIR: migrations
+  OPENAPI_DIR: contracts/openapi
+  PROTO_DIR: contracts/proto
+
+  SQLFLUFF: sqlfluff/sqlfluff:4.6.1
+  SQUAWK: ghcr.io/sbdchd/squawk:2.75.0
+  REDOCLY: redocly/cli
+
+dotenv: [.env]
+
+tasks:
+  # Development
+
+  default: task --list
+
+  local:
+    desc: Подготовка локального окружения и запуск сервера
+    cmds:
+      - task: infra
+      - task: migrate:up
+      - task: generate
+      - task: run
+
+  run:
+    desc: Запуск сервера
+    cmd: go run ./cmd/service
+
+  # Infrastructure
+
+  infra:
+    desc: Запуск Kubernetes и локального окружения
+    cmds:
+      - tripgoctl cluster start
+      - tripgoctl environment start
+      - tripgoctl connect
+
+  # Database
+
+  migrate:up:
+    desc: Применение миграций
+    preconditions:
+      - sh: '[ -n "$DATABASE_URL" ]'
+        msg: "DATABASE_URL не задан"
+    cmd: PGOPTIONS="-c lock_timeout=200ms" go tool goose -dir {{.MIGRATION_DIR}} postgres "$DATABASE_URL" up
+
+  migrate:down:
+    desc: Откат последней миграции
+    preconditions:
+      - sh: '[ -n "$DATABASE_URL" ]'
+        msg: "DATABASE_URL не задан"
+    cmd: PGOPTIONS="-c lock_timeout=200ms" go tool goose -dir {{.MIGRATION_DIR}} postgres "$DATABASE_URL" down
+
+  # Contracts
+
+  spec:
+    desc: Генерация кода из OpenAPI и Protobuf
+    deps: [openapi, proto]
+
+  generate:
+    desc: Генерация контрактов и моков
+    deps: [spec, mocks]
+
+  mocks:
+    desc: Генерация моков
+    cmd: go generate ./internal/...
+
+  openapi:
+    desc: Генерация кода из OpenAPI
+    vars:
+      TRIP_DIR: '{{.OPENAPI_DIR}}/trip/v1'
+      PUSH_DIR: '{{.OPENAPI_DIR}}/push/v1'
+      SERVICE_DIR: '{{.OPENAPI_DIR}}/service'
+    cmds:
+      - go tool oapi-codegen --config {{.TRIP_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
+      - go tool oapi-codegen --config {{.PUSH_DIR}}/codegen.yaml {{.PUSH_DIR}}/openapi.yaml
+      - go tool oapi-codegen --config {{.SERVICE_DIR}}/codegen.yaml {{.TRIP_DIR}}/openapi.yaml
+
+  proto:
+    desc: Генерация кода из Protobuf
+    cmd: buf generate {{.PROTO_DIR}} --template {{.PROTO_DIR}}/buf.gen.yaml
+
+  # Code quality
+
+  lint:
+    desc: Запуск всех линтеров
+    deps: [go:lint, sql:lint, spec:lint]
+
+  go:lint:
+    desc: Линтинг Go
+    cmd: go tool golangci-lint run ./...
+
+  sql:lint:
+    desc: Линтинг SQL
+    cmds:
+      - docker run --rm -v "{{.ROOT_DIR}}:/sql:ro" -w /sql {{.SQLFLUFF}} lint {{.MIGRATION_DIR}}
+      - docker run --rm -v "{{.ROOT_DIR}}:/data:ro" -w /data {{.SQUAWK}} {{.MIGRATION_DIR}}
+
+  spec:lint:
+    desc: Линтинг контрактов
+    deps: [openapi:lint, proto:lint]
+  
+  format:
+    desc: Форматирование исходного кода
+    deps: [go:format, sql:format, proto:format]
+
+  go:format:
+    desc: Форматирование Go
+    cmd: go tool golangci-lint fmt ./...
+
+  sql:format:
+    desc: Форматирование SQL
+    cmd: >-
+      docker run --rm
+      -v "{{.ROOT_DIR}}:/sql"
+      -w /sql
+      {{.SQLFLUFF}}
+      format {{.MIGRATION_DIR}}
+
+  proto:format:
+    desc: Форматирование Protobuf
+    cmd: buf format {{.PROTO_DIR}} -w
+
+  openapi:lint:
+    desc: Линтинг OpenAPI
+    cmds:
+      - >-
+        docker run --rm
+        -v "{{.ROOT_DIR}}:/spec:ro"
+        -w /spec
+        {{.REDOCLY}}
+        check-config --config {{.OPENAPI_DIR}}/redocly.yaml
+      - >-
+        docker run --rm
+        -v "{{.ROOT_DIR}}:/spec:ro"
+        -w /spec
+        {{.REDOCLY}}
+        lint --config {{.OPENAPI_DIR}}/redocly.yaml
+
+  proto:lint:
+    desc: Линтинг Protobuf
+    cmd: buf lint {{.PROTO_DIR}}
+    
+  # Testing
+
+  test:
+    desc: Запуск всех тестов
+    deps: [test:unit, test:integration]
+
+  test:unit:
+    desc: Unit-тесты
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/unit
+          PACKAGES: './...'
+
+  test:db:
+    desc: Интеграционные тесты БД
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/db
+          PACKAGES: ./internal/tests/integration/repository/...
+          FLAGS: -timeout 5m
+
+  test:api:
+    desc: Интеграционные тесты API
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/api
+          PACKAGES: ./internal/tests/integration/api/...
+          FLAGS: -timeout 5m
+
+  test:integration:
+    desc: Все интеграционные тесты
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/integration
+          PACKAGES: ./internal/tests/integration/...
+          FLAGS: -timeout 5m
+
+  test:kafka:
+    desc: Интеграционные тесты Kafka
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/kafka
+          PACKAGES: ./internal/tests/integration/kafka/...
+          FLAGS: -timeout 5m
+
+  test:push:
+    desc: Интеграционные тесты Push gRPC
+    cmds:
+      - task: run-tests
+        vars:
+          PROFILE_DIR: coverage/push
+          PACKAGES: ./internal/tests/integration/push/...
+          FLAGS: -timeout 5m
+
+  # Internal tasks
+
+  run-tests:
+    internal: true
+    requires:
+      vars: [PROFILE_DIR, PACKAGES]
+    cmds:
+      - mkdir -p {{.PROFILE_DIR}}
+      - >-
+        go test -race -count=1 -shuffle=on {{.FLAGS}}
+        -coverprofile={{.PROFILE_DIR}}/profile.out
+        -coverpkg=./internal/api/...,./internal/core/...
+        {{.PACKAGES}}
+      - go tool cover -html={{.PROFILE_DIR}}/profile.out -o {{.PROFILE_DIR}}/profile.html

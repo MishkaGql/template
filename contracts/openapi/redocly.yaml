@@ -1,0 +1,11 @@
+extends:
+ - spec
+
+apis:
+ trip@v1:
+   root: ./trip/v1/openapi.yaml
+
+ push@v1:
+   root: ./push/v1/openapi.yaml
+
+telemetry: off

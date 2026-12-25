@@ -1,0 +1,7 @@
+{
+  "code": "invalid_request",
+  "detail": "Request validation failed",
+  "status": 400,
+  "title": "Invalid request",
+  "type": "https://tripgo.example/problems/invalid-request"
+}

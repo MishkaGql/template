@@ -1,0 +1,24 @@
+package: pushv1
+output: gen/openapi/push/v1/client.gen.go
+
+generate:
+  models: true
+  client: true
+
+output-options:
+  name-normalizer: ToCamelCaseWithInitialisms
+  type-mapping:
+    string:
+      formats:
+        uuid:
+          type: uuid.UUID
+          import: github.com/google/uuid
+
+additional-imports:
+  - alias: uuid
+    package: github.com/google/uuid
+
+compatibility:
+  schema-merging-behavior: v3
+
+
